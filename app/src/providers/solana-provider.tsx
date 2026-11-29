@@ -6,7 +6,7 @@ import { WalletModalProvider } from "@solana/wallet-adapter-react-ui";
 import { RPC_URL } from "@/lib/constants";
 import { tryCreateDevWallet, DEV_WALLET_NAME } from "@/providers/local-wallet-adapter";
 
-import "@solana/wallet-adapter-react-ui/styles.css";
+import "@/styles/wallet-adapter.css";
 
 /** DEV-only: auto-select the local keypair wallet so E2E can drive the UI. */
 function DevWalletAutoConnect() {

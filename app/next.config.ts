@@ -11,6 +11,10 @@ const nextConfig: NextConfig = {
   output: "standalone",
   outputFileTracingRoot: workspaceRoot,
   turbopack: { root: workspaceRoot },
+  // Metadata in <head> for every client, not streamed after the body: market
+  // pages read it from the same cached lookup as the page, so it costs ~nothing,
+  // and link previews / audits that aren't on Next's bot list still see it.
+  htmlLimitedBots: /.*/,
   // Dusk (server-side only): loaded at runtime from node_modules so
   // @omnipair/dusk-sdk is imported after DUSK_PROGRAM_ID is set (see
   // packages/dusk-client/src/sdk.ts), never bundled or shipped to the browser.
