@@ -35,8 +35,10 @@ import { sidePrice, type OmMarketRow } from "./eligibility";
 import { listLinks, type DuskLink, type LinkKv } from "./links";
 import { createDuskClient, keypairWallet } from "./sdk";
 import { ata, balance, ensureAta, send } from "./tx";
+import { alert, type WinddownDeps } from "./winddown-run";
 
 export interface ArbKv extends LinkKv {
+  set(key: string, value: string, ...args: (string | number)[]): Promise<unknown>;
   incrbyfloat(key: string, by: number): Promise<unknown>;
   hincrbyfloat(key: string, field: string, by: number): Promise<unknown>;
   expire(key: string, secs: number): Promise<unknown>;
@@ -199,6 +201,26 @@ async function book(d: ArbDeps, link: DuskLink, r: ArbResult & { pm?: number; du
   });
 }
 
+/**
+ * Phase 6 monitoring: remember when a gap above the threshold first appeared;
+ * alert (deduped) if it persists longer than DUSK_GAP_ALERT_MINUTES (30).
+ */
+async function trackGap(d: ArbDeps, link: DuskLink, wide: boolean, detail: string) {
+  const key = `dusk:gap-since:${link.duskMarket}`;
+  if (!wide) return void (await d.kv.del(key));
+  await d.kv.set(key, String(Date.now()), "NX");
+  const since = Number((await d.kv.get(key)) ?? Date.now());
+  const minutes = (Date.now() - since) / 60_000;
+  if (minutes > (Number(process.env.DUSK_GAP_ALERT_MINUTES) || 30))
+    await alert(
+      { kv: d.kv, log: d.log } as unknown as WinddownDeps,
+      link,
+      "warn",
+      `price gap open for ${Math.round(minutes)} min (${detail}); arbitrage isn't closing it`,
+      `gap:${link.duskMarket}:${since}`,
+    );
+}
+
 /** One link: unwind leftovers, then arbitrage once if the gap is wide enough. */
 export async function arbLink(
   d: ArbDeps,
@@ -227,6 +249,7 @@ export async function arbLink(
   const [pm, dusk] = await Promise.all([p.pmPrice(), p.duskPrice()]);
   const g = gap(pm, dusk, SWAP_FEE_BPS, Number(link.params?.swapFeeBps ?? 30), d.cfg.bandBps);
   const prices = `pm ${pm.toFixed(4)} / dusk ${dusk.toFixed(4)}`;
+  await trackGap(d, link, g.act, `${prices}, gap ${g.gapBps} bps`);
   if (!g.act) return `aligned (${prices}, gap ${g.gapBps} bps ≤ ${g.thresholdBps})`;
   const spent = Number((await d.kv.get(ARB.spent())) ?? 0);
   const usdc = Number(await balance(d.connection, ata(d.usdcMint, d.treasury.publicKey))) / 1e6;

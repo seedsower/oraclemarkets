@@ -282,6 +282,17 @@ export async function winddownLink(d: WinddownDeps, link: DuskLink): Promise<Sta
       );
     return stage;
   }
+  if (stage === "winding_down") {
+    const open = (await d.kv.smembers(POS.open(link.duskMarket))).length;
+    if (open)
+      await alert(
+        d,
+        link,
+        "warn",
+        `${open} Dusk position(s) open inside the wind-down window (force-close from ${deadlines(row.endTs, d.cfg).forceClose.slice(0, 10)})`,
+        `wdopen:${link.duskMarket}:${open}`,
+      );
+  }
   if (atLeast(stage, "force_close")) await forceCloseStage(d, link);
   if (atLeast(stage, "lp_exit")) {
     await lpExit(d, link, row).catch((e) =>

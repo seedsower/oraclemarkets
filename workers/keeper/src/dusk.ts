@@ -9,6 +9,9 @@
  *     unless DUSK_ARB_ENABLED=false
  *   - expiry wind-down (Phase 4) every pass: link status, banner state, alerts,
  *     custodial force-close queue (executed by the xbot), operator LP exit at T − 3
+ *   - liquidation backstop (Phase 6) every DUSK_LIQ_EVERY_SECS (60) with the
+ *     treasury, unless DUSK_LIQ_ENABLED=false: near-margin alerts, flash
+ *     liquidation when profitable and within caps, USDC utilization alerts
  * At most every DUSK_INDEX_EVERY_SECS (default 60). A bad Dusk config is logged
  * and disables these jobs; it never stops the keeper.
  */
@@ -17,6 +20,8 @@ import type IORedis from "ioredis";
 import { marketView, type PmAmmClient } from "@pm-amm/sdk";
 import {
   arbPass,
+  liquidationPass,
+  loadLiquidationConfig,
   loadWinddownConfig,
   winddownPass,
   loadArbConfig,
@@ -104,10 +109,16 @@ export async function makeDuskJob(
   const launches = launchDeps(cfg, connection, redis, reader, omProgramId, usdcMint);
   let last = 0;
   let lastArb = 0;
+  let lastLiq = 0;
+  const liqEveryMs = Math.max(20, Number(process.env.DUSK_LIQ_EVERY_SECS) || 60) * 1000;
   const arbEveryMs = Math.max(30, Number(process.env.DUSK_ARB_EVERY_SECS) || 120) * 1000;
   const arb =
     launches && process.env.DUSK_ARB_ENABLED !== "false"
       ? { ...launches, kv: redis as never, cfg: loadArbConfig() }
+      : null;
+  const liq =
+    launches && process.env.DUSK_LIQ_ENABLED !== "false"
+      ? { ...launches, kv: redis as never, cfg: loadLiquidationConfig() }
       : null;
   info("dusk jobs on", {
     cluster: cfg.cluster,
@@ -149,6 +160,14 @@ export async function makeDuskJob(
       const r = await arbPass(arb).catch((e) => ({ pass: `error: ${errMsg(e)}` }));
       const notable = Object.entries(r).filter(([, v]) => !v.startsWith("aligned"));
       if (notable.length) info("dusk arb pass", Object.fromEntries(notable));
+    }
+    if (liq && Date.now() - lastLiq >= liqEveryMs) {
+      lastLiq = Date.now();
+      const r = await liquidationPass(liq).catch((e) => ({ pass: `error: ${errMsg(e)}` }));
+      const notable = Object.entries(r).filter(([, v]) => v !== "healthy");
+      if (notable.length) info("dusk liquidation pass", Object.fromEntries(notable));
+      else if (Object.keys(r).length)
+        info("dusk liquidation pass", { healthy: Object.keys(r).length });
     }
     if (launches) {
       const done = await processLaunchRequests(launches);
