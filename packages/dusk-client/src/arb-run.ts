@@ -11,8 +11,15 @@
  */
 import { BN } from "@coral-xyz/anchor";
 import { AnchorProvider as OmProvider } from "@anchor-lang/core";
-import { PublicKey, type Connection, type Keypair } from "@solana/web3.js";
-import { PmAmmClient, SWAP_FEE_BPS, deriveNoMint, deriveYesMint, quoteSwap } from "@pm-amm/sdk";
+import { PublicKey, Transaction, type Connection, type Keypair } from "@solana/web3.js";
+import {
+  PmAmmClient,
+  SWAP_FEE_BPS,
+  buildSwapIxs,
+  deriveNoMint,
+  deriveYesMint,
+  quoteSwap,
+} from "@pm-amm/sdk";
 import {
   executeArb,
   gap,
@@ -89,9 +96,47 @@ async function ports(d: ArbDeps, link: DuskLink, row: OmMarketRow): Promise<ArbP
       start: Number(p.startPriceNad.toString()) / 1e9,
     };
   };
-  const pmQuote = (mode: "buy" | "sell", amount: bigint) => {
-    const q = quoteSwap(row, mode, link.side, Number(amount), SWAP_FEE_BPS);
-    return { out: BigInt(q.output), priceAfter: toSide(q.priceAfter) };
+  /**
+   * pm-AMM quote by simulating the real swap: the SDK's quote math ignores the
+   * accrual the program applies first, and was 1.6–7.8% optimistic on devnet
+   * (SlippageExceeded). The price after still comes from the math (sizing only).
+   */
+  const pmQuote = async (mode: "buy" | "sell", amount: bigint) => {
+    const math = quoteSwap(row, mode, link.side, Number(amount), SWAP_FEE_BPS);
+    const outMint = mode === "buy" ? outcome : d.usdcMint;
+    const dir =
+      mode === "buy"
+        ? link.side === "yes"
+          ? "usdcToYes"
+          : "usdcToNo"
+        : link.side === "yes"
+          ? "yesToUsdc"
+          : "noToUsdc";
+    const outAta = ata(outMint, t);
+    try {
+      const ixs = await buildSwapIxs(om, {
+        signer: t,
+        market: omPk,
+        direction: dir,
+        amountIn: Number(amount),
+        minOutput: 0,
+      });
+      const tx = new Transaction().add(...ixs);
+      tx.feePayer = t;
+      tx.recentBlockhash = (await d.connection.getLatestBlockhash("confirmed")).blockhash;
+      const [before, sim] = await Promise.all([
+        balance(d.connection, outAta),
+        d.connection.simulateTransaction(tx, undefined, [outAta]),
+      ]);
+      const acct = sim.value.accounts?.[0];
+      if (!sim.value.err && acct) {
+        const after = Buffer.from(acct.data[0], "base64").readBigUInt64LE(64);
+        return { out: after - before, priceAfter: toSide(math.priceAfter) };
+      }
+    } catch {
+      // fall through to the (optimistic) math, discounted
+    }
+    return { out: (BigInt(math.output) * 95n) / 100n, priceAfter: toSide(math.priceAfter) };
   };
   const got = async (mint: PublicKey, run: () => Promise<string>) => {
     const before = await balance(d.connection, ata(mint, t));
@@ -123,8 +168,8 @@ async function ports(d: ArbDeps, link: DuskLink, row: OmMarketRow): Promise<ArbP
     duskPrice: async () => (await preview(d.usdcMint, outcome, 1_000n)).start,
     previewDuskBuy: (u) => preview(d.usdcMint, outcome, u),
     previewDuskSell: (o) => preview(outcome, d.usdcMint, o),
-    quotePmBuy: async (u) => pmQuote("buy", u),
-    quotePmSell: async (o) => pmQuote("sell", o),
+    quotePmBuy: (u) => pmQuote("buy", u),
+    quotePmSell: (o) => pmQuote("sell", o),
     duskBuy: (u, min) => duskSwap(d.usdcMint, outcome, u, min),
     duskSell: (o, min) => duskSwap(outcome, d.usdcMint, o, min),
     pmBuy: (u, min) => pmSwap(link.side === "yes" ? "usdcToYes" : "usdcToNo", outcome, u, min),
