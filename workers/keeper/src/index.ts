@@ -6,7 +6,8 @@
  *      `getProgramAccounts` each, for every visitor combined);
  *   2. cache the display-ready rows (SDK `*View`, same code as the browser) in
  *      Redis for `/api/{markets,groups,vaults,vault-groups}`;
- *   3. append chart points for active markets (the only price-history writer);
+ *   3. append chart points for active markets (the only price-history writer)
+ *      and index new swaps per market (activity, volume, traders: trades.ts);
  *   4. optionally `accrue` LP'd markets from a dedicated hot wallet.
  */
 import { Connection } from "@solana/web3.js";
@@ -28,6 +29,7 @@ import { log, errMsg } from "./log";
 import { isRateLimited, withBackoff } from "./rpc";
 import { loadTriggerConfig, maybeTriggerCurator } from "./curator-trigger";
 import { makeDuskJob } from "./dusk";
+import { indexMarketTrades } from "./trades";
 
 const MAX_IDLE_MS = 5 * 60_000;
 
@@ -107,6 +109,12 @@ async function tick(ctx: Ctx): Promise<void> {
   );
 
   const points = markets ? await recordPrices(ctx, markets, now) : 0;
+  const trades = markets
+    ? await indexMarketTrades(r.connection, ctx.redis, ctx.cfg.programId, markets).catch((e) => {
+        log.warn("trade index failed", { error: errMsg(e) });
+        return 0;
+      })
+    : 0;
   await maybeAccrue(ctx, markets, now);
 
   log.info("tick", {
@@ -117,6 +125,7 @@ async function tick(ctx: Ctx): Promise<void> {
     vaultGroups: vaultGroups?.length ?? null,
     betVaults: betVaults?.length ?? null,
     pricePoints: points,
+    trades,
   });
 }
 

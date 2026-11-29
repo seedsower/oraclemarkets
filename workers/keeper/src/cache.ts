@@ -17,7 +17,11 @@ export const UPDATED_AT_KEY = "cache:updated_at";
 const LIST_TTL_SECS = 120;
 
 const priceKey = (market: string) => `market:${market}:prices`;
-const MAX_POINTS = 500;
+/** One point per hour for long chart ranges (1W, 1M, ALL), ~100 days. */
+const hourlyKey = (market: string) => `market:${market}:prices:1h`;
+const MAX_POINTS = 2000;
+const MAX_HOURLY = 2400;
+const HOUR = 3600;
 /** Record a point when the price moved this much (absolute, 0.2%) … */
 const MIN_PRICE_DELTA = 0.002;
 /** … or when this long passed since the last point. */
@@ -85,8 +89,29 @@ export function isChartable(m: MarketView, now: number): boolean {
   return !m.resolved && now < m.endTs && m.lEff > 0;
 }
 
+const lastHourly = new Map<string, number>();
+
+/** Hourly series: one point per hour bucket (seeded from Redis on first sight). */
+async function recordHourly(redis: IORedis, m: MarketView, now: number): Promise<void> {
+  let last = lastHourly.get(m.publicKey);
+  if (last === undefined) {
+    const [member] = await redis.zrange(hourlyKey(m.publicKey), -1, "-1");
+    last = member ? (JSON.parse(member) as LastPoint).t : 0;
+    lastHourly.set(m.publicKey, last);
+  }
+  if (Math.floor(now / HOUR) === Math.floor(last / HOUR)) return;
+  await execOrThrow(
+    redis
+      .multi()
+      .zadd(hourlyKey(m.publicKey), now, JSON.stringify({ t: now, p: m.price }))
+      .zremrangebyrank(hourlyKey(m.publicKey), 0, -(MAX_HOURLY + 1)),
+  );
+  lastHourly.set(m.publicKey, now);
+}
+
 /** Append `{t, p}` if the price moved ≥ 0.2% or 5 min passed. Returns true if written. */
 export async function recordPrice(redis: IORedis, m: MarketView, now: number): Promise<boolean> {
+  await recordHourly(redis, m, now);
   const last = await lastPoint(redis, m.publicKey);
   if (last && Math.abs(m.price - last.p) < MIN_PRICE_DELTA && now - last.t < HEARTBEAT_SECS) {
     return false;
