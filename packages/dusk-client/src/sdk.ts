@@ -5,6 +5,8 @@
  * up — a mismatch means something imported the SDK earlier, and every derived
  * address would be wrong.
  */
+import { AnchorProvider, Wallet } from "@coral-xyz/anchor";
+import { PublicKey as Pk } from "@solana/web3.js";
 import type {
   Connection,
   Keypair,
@@ -45,7 +47,6 @@ export interface DuskWallet {
 }
 
 export async function keypairWallet(kp: Keypair): Promise<DuskWallet> {
-  const { Wallet } = await import("@coral-xyz/anchor");
   return new Wallet(kp) as unknown as DuskWallet;
 }
 
@@ -56,8 +57,6 @@ export async function createDuskClient(
   wallet: DuskWallet,
 ) {
   const sdk = await loadDuskSdk(cfg);
-  const { AnchorProvider } = await import("@coral-xyz/anchor");
-  const { PublicKey: Pk } = await import("@solana/web3.js");
   const provider = new AnchorProvider(connection, wallet as never, { commitment: "confirmed" });
   const dusk = new sdk.Dusk({ programId: new Pk(cfg.programId), provider });
   return { sdk, dusk };

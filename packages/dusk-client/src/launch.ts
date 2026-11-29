@@ -12,6 +12,13 @@
  * Progress is kept in `dusk:launch:<om>:<side>`; a failure after step 3 resumes
  * at step 4 next time instead of creating a second market.
  */
+import { BN } from "@coral-xyz/anchor";
+import { LAMPORTS_PER_SOL, PublicKey, SystemProgram } from "@solana/web3.js";
+import {
+  NATIVE_MINT,
+  createTransferInstruction,
+  getAssociatedTokenAddressSync,
+} from "@solana/spl-token";
 import type { Connection, Keypair, PublicKey as PublicKeyT } from "@solana/web3.js";
 import type { DuskConfig } from "./config";
 import {
@@ -102,7 +109,6 @@ async function omClient(d: LaunchDeps) {
 }
 
 async function topUpOperator(d: LaunchDeps, r: LaunchRecord) {
-  const { SystemProgram, LAMPORTS_PER_SOL } = await import("@solana/web3.js");
   const sol = (await d.connection.getBalance(d.operator.publicKey)) / LAMPORTS_PER_SOL;
   if (sol >= d.cfg.operatorMinSol) return;
   const sig = await send(
@@ -134,7 +140,6 @@ async function buyOutcome(
   outcomeMint: PublicKeyT,
   plan: { buyRaw: number; expectedOut: number },
 ) {
-  const { PublicKey } = await import("@solana/web3.js");
   const om = await omClient(d);
   await send(
     d.connection,
@@ -166,9 +171,6 @@ async function buyOutcome(
 
 /** Step 3: the operator key creates the market (LP mints, lookup table, v0 initialize). */
 async function createMarket(d: LaunchDeps, r: LaunchRecord, outcomeMint: PublicKeyT, nad: bigint) {
-  const { PublicKey } = await import("@solana/web3.js");
-  const { NATIVE_MINT, getAssociatedTokenAddressSync } = await import("@solana/spl-token");
-  const { BN } = await import("@coral-xyz/anchor");
   const { dusk, sdk } = await createDuskClient(
     d.dusk,
     d.connection,
@@ -187,30 +189,43 @@ async function createMarket(d: LaunchDeps, r: LaunchRecord, outcomeMint: PublicK
     paramsHash,
     dusk.program.programId,
   );
-  const rent = await sdk.lpMintRent(d.connection);
-  const mk = () =>
-    sdk.createHookedLpMintInstructions({
-      payer: op,
-      decimals: 6,
-      mintAuthority: market,
-      transferHookProgramId: dusk.program.programId,
-      lamports: rent,
-    });
-  const [srlp, baseHlp, quoteHlp] = [mk(), mk(), mk()];
   const treasuryOwner = new PublicKey((await dusk.get.futarchyAuthority()).recipients.teamTreasury);
   const wsol = getAssociatedTokenAddressSync(NATIVE_MINT, treasuryOwner, true);
-  const mintsSig = await send(
-    d.connection,
-    d.operator,
-    [
-      ensureAta(op, NATIVE_MINT, treasuryOwner),
-      ...srlp.instructions,
-      ...baseHlp.instructions,
-      ...quoteHlp.instructions,
-    ],
-    [srlp.keypair, baseHlp.keypair, quoteHlp.keypair],
-  );
-  await step(d, r, "dusk LP mints", `srLP ${srlp.mint.toBase58()}`, mintsSig);
+  if (!r.mints) {
+    // Once created, the mints are reused by any retry (they belong to the market PDA, known in advance).
+    const rent = await sdk.lpMintRent(d.connection);
+    const mk = () =>
+      sdk.createHookedLpMintInstructions({
+        payer: op,
+        decimals: 6,
+        mintAuthority: market,
+        transferHookProgramId: dusk.program.programId,
+        lamports: rent,
+      });
+    const [srlp, baseHlp, quoteHlp] = [mk(), mk(), mk()];
+    const mintsSig = await send(
+      d.connection,
+      d.operator,
+      [
+        ensureAta(op, NATIVE_MINT, treasuryOwner),
+        ...srlp.instructions,
+        ...baseHlp.instructions,
+        ...quoteHlp.instructions,
+      ],
+      [srlp.keypair, baseHlp.keypair, quoteHlp.keypair],
+    );
+    r.mints = {
+      srlp: srlp.mint.toBase58(),
+      baseHlp: baseHlp.mint.toBase58(),
+      quoteHlp: quoteHlp.mint.toBase58(),
+    };
+    await step(d, r, "dusk LP mints", `srLP ${r.mints.srlp}`, mintsSig);
+  }
+  const mints = {
+    srlp: new PublicKey(r.mints.srlp),
+    baseHlp: new PublicKey(r.mints.baseHlp),
+    quoteHlp: new PublicKey(r.mints.quoteHlp),
+  };
   const naming = sdk.marketLpTokenNaming({ baseSymbol: r.side.toUpperCase(), quoteSymbol: "USDC" });
   const meta = (k: "srlp" | "baseHlp" | "quoteHlp") => ({
     name: naming[k].name,
@@ -221,9 +236,9 @@ async function createMarket(d: LaunchDeps, r: LaunchRecord, outcomeMint: PublicK
     payer: op,
     baseMint: outcomeMint,
     quoteMint: d.usdcMint,
-    srlpMint: srlp.mint,
-    baseHlpMint: baseHlp.mint,
-    quoteHlpMint: quoteHlp.mint,
+    srlpMint: mints.srlp,
+    baseHlpMint: mints.baseHlp,
+    quoteHlpMint: mints.quoteHlp,
     teamTreasury: treasuryOwner,
     teamTreasuryWsolAccount: wsol,
     paramsHash,
@@ -257,11 +272,6 @@ async function createMarket(d: LaunchDeps, r: LaunchRecord, outcomeMint: PublicK
     bh,
   );
   r.duskMarket = market.toBase58();
-  r.mints = {
-    srlp: srlp.mint.toBase58(),
-    baseHlp: baseHlp.mint.toBase58(),
-    quoteHlp: quoteHlp.mint.toBase58(),
-  };
   r.bootstrapNad = nad.toString();
   await step(
     d,
@@ -285,8 +295,6 @@ async function seed(
   outcomeMint: PublicKeyT,
   s: { base: bigint; quote: bigint },
 ) {
-  const { PublicKey } = await import("@solana/web3.js");
-  const { createTransferInstruction } = await import("@solana/spl-token");
   const t = d.treasury.publicKey;
   const op = d.operator.publicKey;
   if (!r.steps.some((x) => x.step === "seed transfer")) {
@@ -385,7 +393,6 @@ export async function runLaunch(
   side: OutcomeSide,
   by: string,
 ): Promise<LaunchRecord> {
-  const { PublicKey } = await import("@solana/web3.js");
   const now = new Date().toISOString();
   const prevRaw = await d.kv.get(launchKey(om, side));
   const prev = prevRaw ? (JSON.parse(prevRaw) as LaunchRecord & LaunchRecordExtra) : null;

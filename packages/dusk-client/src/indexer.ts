@@ -6,7 +6,9 @@
  * transaction (a crash re-reads at most one). Failed transactions are skipped.
  * Closed links aren't indexed.
  */
-import type { Connection, PublicKey, VersionedTransactionResponse } from "@solana/web3.js";
+import { BorshCoder, utils as anchorUtils } from "@coral-xyz/anchor";
+import { PublicKey } from "@solana/web3.js";
+import type { Connection, VersionedTransactionResponse } from "@solana/web3.js";
 import { EVENT_IX_TAG, reduceEvent, type DecodedEvent, type EventContext } from "./events";
 import type { DuskLink, LinkKv } from "./links";
 import { listLinks } from "./links";
@@ -66,7 +68,6 @@ async function newSignatures(d: IndexDeps, market: PublicKey, until: string | nu
 }
 
 export async function indexMarket(d: IndexDeps, link: DuskLink, max = 200): Promise<number> {
-  const { PublicKey } = await import("@solana/web3.js");
   const market = new PublicKey(link.duskMarket);
   const cursorKey = K.cursor(link.duskMarket);
   const sigs = await newSignatures(d, market, await d.kv.get(cursorKey), max);
@@ -123,12 +124,10 @@ export async function indexAll(
 
 /** Real decoder + bs58 from the Dusk SDK's IDL, for the configured program. */
 export async function sdkDecoder(cfg: DuskConfig) {
-  const anchor = await import("@coral-xyz/anchor");
   const sdk = await loadDuskSdk(cfg);
-  const { PublicKey } = await import("@solana/web3.js");
-  const coder = new anchor.BorshCoder(sdk.duskIdl(new PublicKey(cfg.programId)) as never);
+  const coder = new BorshCoder(sdk.duskIdl(new PublicKey(cfg.programId)) as never);
   return {
     decoder: { decode: (b64: string) => coder.events.decode(b64) as DecodedEvent | null },
-    bs58decode: (s: string) => anchor.utils.bytes.bs58.decode(s),
+    bs58decode: (s: string) => anchorUtils.bytes.bs58.decode(s),
   };
 }
