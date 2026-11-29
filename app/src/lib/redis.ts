@@ -29,6 +29,7 @@ export interface KvStore {
   hgetall(key: string): Promise<Record<string, string>>;
   hget(key: string, field: string): Promise<string | null>;
   smembers(key: string): Promise<string[]>;
+  lrange(key: string, start: number, stop: number): Promise<string[]>;
 }
 
 export type RedisKind = "tcp" | "upstash" | "none";
@@ -116,6 +117,7 @@ function ioredisStore(): KvStore {
     hgetall: async (k) => (await ready()).hgetall(k),
     hget: async (k, f) => (await ready()).hget(k, f),
     smembers: async (k) => (await ready()).smembers(k),
+    lrange: async (k, a, b) => (await ready()).lrange(k, a, b),
   };
 }
 
@@ -149,6 +151,7 @@ function upstashStore(url: string, token: string): KvStore {
       return v === null || v === undefined ? null : memberToString(v);
     },
     smembers: async (k) => ((await r.smembers(k)) ?? []).map(memberToString),
+    lrange: async (k, a, b) => ((await r.lrange(k, a, b)) ?? []).map(memberToString),
   };
 }
 

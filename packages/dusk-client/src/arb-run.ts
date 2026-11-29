@@ -213,6 +213,8 @@ export async function arbLink(
   if (inv > 0n && !opts.dryRun) {
     const u = await unwindInventory(p, inv, d.cfg);
     await d.kv.del(ARB.inventory(link.omMarket, link.side));
+    // The leg-2 failure booked −usdcIn; the sale books what came back.
+    await d.kv.hincrbyfloat(ARB.pnl(), link.duskMarket, Number(u.got) / 1e6);
     d.log?.("dusk arb inventory sold", {
       om: link.omMarket,
       side: link.side,

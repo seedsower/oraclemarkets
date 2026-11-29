@@ -30,8 +30,27 @@ export interface DuskLaunchRecord {
   error?: string;
 }
 
+export interface DuskWinddown {
+  stage: "active" | "winding_down" | "force_close" | "lp_exit" | "resolved";
+  windingDown: string;
+  forceClose: string;
+  lpExit: string;
+  end: string;
+}
+
 export interface DuskLinkSummary {
   side: DuskSide;
   duskMarket: string;
   status: "active" | "winding_down" | "closed";
+  /** Written by the keeper's wind-down pass (absent until its first run). */
+  winddown?: DuskWinddown;
+}
+
+export interface DuskAlert {
+  at: string;
+  level: "info" | "warn" | "error";
+  omMarket: string;
+  side: DuskSide;
+  duskMarket: string;
+  message: string;
 }

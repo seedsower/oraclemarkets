@@ -103,3 +103,34 @@ export function parseKeypair(b64: string): Keypair {
     text.startsWith("[") ? Uint8Array.from(JSON.parse(text) as number[]) : raw,
   );
 }
+
+/**
+ * Simulate `instructions` (no signature check) and return how much each token
+ * account's balance would change. Classic SPL and Token-2022 store the amount
+ * at the same offset (64). Missing accounts count as 0.
+ */
+export async function simulateTokenDeltas(
+  connection: Connection,
+  payer: PublicKey,
+  instructions: TransactionInstruction[],
+  accounts: PublicKey[],
+): Promise<bigint[]> {
+  // Builders like pm-AMM's buildSwapIxs already set a compute budget; a second one is rejected.
+  const hasBudget = instructions.some((ix) => ix.programId.equals(ComputeBudgetProgram.programId));
+  const tx = new Transaction().add(
+    ...(hasBudget ? [] : [ComputeBudgetProgram.setComputeUnitLimit({ units: 800_000 })]),
+    ...instructions,
+  );
+  tx.feePayer = payer;
+  tx.recentBlockhash = (await connection.getLatestBlockhash("confirmed")).blockhash;
+  const [before, sim] = await Promise.all([
+    Promise.all(accounts.map((a) => balance(connection, a))),
+    connection.simulateTransaction(tx, undefined, accounts),
+  ]);
+  if (sim.value.err) throw new Error(`simulation failed: ${JSON.stringify(sim.value.err)}`);
+  return accounts.map((_, i) => {
+    const acct = sim.value.accounts?.[i];
+    const after = acct ? Buffer.from(acct.data[0], "base64").readBigUInt64LE(64) : 0n;
+    return after - before[i]!;
+  });
+}

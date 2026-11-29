@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { errorMessage } from "@/lib/errors";
 import {
   duskLaunchMessage,
+  type DuskAlert,
   type DuskEligibleItem,
   type DuskLaunchRecord,
   type DuskSide,
@@ -24,6 +25,7 @@ interface State {
   } | null;
   pending: string[];
   launches: DuskLaunchRecord[];
+  alerts?: DuskAlert[];
 }
 const KEY = ["dusk-eligible"];
 const pct = (p: number) => `${(p * 100).toFixed(0)}%`;
@@ -150,6 +152,30 @@ export function DuskLeverageAdmin() {
       )}
       {items.map((i) => (
         <Row key={`${i.omMarket}:${i.side}`} i={i} state={data} launch={launch} busy={busy} />
+      ))}
+      <Alerts alerts={data.alerts ?? []} />
+    </div>
+  );
+}
+
+const TONE: Record<string, string> = { error: "text-no", warn: "text-text-hi", info: "text-muted" };
+
+/** Wind-down / LP-exit / open-position alerts written by the keeper (dusk:alerts). */
+function Alerts({ alerts }: { alerts: DuskAlert[] }) {
+  if (!alerts.length) return null;
+  return (
+    <div className="mt-[16px] space-y-[4px]">
+      <p className="text-caption">DUSK ALERTS</p>
+      {alerts.slice(0, 15).map((a, n) => (
+        <p key={n} className={`font-mono text-[11px] ${TONE[a.level] ?? "text-muted"}`}>
+          {new Date(a.at).toLocaleString([], {
+            month: "short",
+            day: "numeric",
+            hour: "numeric",
+            minute: "2-digit",
+          })}{" "}
+          · {a.side.toUpperCase()} · {a.message}
+        </p>
       ))}
     </div>
   );

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { redis } from "@/lib/redis";
-import type { DuskEligibleItem, DuskLaunchRecord } from "@/lib/dusk";
+import type { DuskAlert, DuskEligibleItem, DuskLaunchRecord } from "@/lib/dusk";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +17,12 @@ const parse = <T>(raw: string | null): T | null => {
  * requests and launch records. Read-only; launching is POST /api/admin/dusk/launch.
  */
 export async function GET() {
-  const empty = { snapshot: null, pending: [] as string[], launches: [] as DuskLaunchRecord[] };
+  const empty = {
+    snapshot: null,
+    pending: [] as string[],
+    launches: [] as DuskLaunchRecord[],
+    alerts: [] as DuskAlert[],
+  };
   if (!redis) return NextResponse.json(empty);
   try {
     const snapshot = parse<{

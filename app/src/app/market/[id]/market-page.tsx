@@ -29,6 +29,7 @@ import { CategoryEditor } from "@/components/category-editor";
 import { MarketArt } from "@/components/market-art";
 import { CuratedSource } from "@/components/curated-source";
 import { LeverageBadge } from "@/components/leverage-badge";
+import { LeverageWinddownBanner } from "@/components/leverage-winddown-banner";
 import { needsWalletApp } from "@/lib/wallet-links";
 import { useEffect, useRef, useState } from "react";
 import { useWallet } from "@solana/wallet-adapter-react";
@@ -148,6 +149,7 @@ export function MarketPage({ id }: { id: string }) {
                   />
                 </div>
                 <CuratedSource account={market.publicKey} name={name} />
+                <LeverageWinddownBanner account={market.publicKey} />
 
                 {isResolved ? (
                   /* ====== RESOLVED ====== */

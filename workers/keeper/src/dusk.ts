@@ -7,6 +7,8 @@
  *     funder: the curator wallet) are set
  *   - price alignment (Phase 3) every DUSK_ARB_EVERY_SECS (120) with the treasury,
  *     unless DUSK_ARB_ENABLED=false
+ *   - expiry wind-down (Phase 4) every pass: link status, banner state, alerts,
+ *     custodial force-close queue (executed by the xbot), operator LP exit at T − 3
  * At most every DUSK_INDEX_EVERY_SECS (default 60). A bad Dusk config is logged
  * and disables these jobs; it never stops the keeper.
  */
@@ -15,6 +17,8 @@ import type IORedis from "ioredis";
 import { marketView, type PmAmmClient } from "@pm-amm/sdk";
 import {
   arbPass,
+  loadWinddownConfig,
+  winddownPass,
   loadArbConfig,
   indexAll,
   loadDuskConfig,
@@ -118,6 +122,25 @@ export async function makeDuskJob(
       maxTx,
     );
     if (r.txs || r.errors) info("dusk index pass", r);
+    const wd = await winddownPass({
+      connection,
+      kv: redis as never,
+      dusk: cfg,
+      cfg: loadWinddownConfig(),
+      omProgramId,
+      usdcMint,
+      operator: launches?.operator,
+      treasury: launches?.treasury,
+      readMarket: async (om) =>
+        marketView(
+          om,
+          (await reader.fetchMarket(new PublicKey(om)))!,
+          Math.floor(Date.now() / 1000),
+        ) as unknown as OmMarketRow,
+      log: info,
+    }).catch((e) => ({ pass: `error: ${errMsg(e)}` }));
+    const wdNotable = Object.entries(wd).filter(([, v]) => v !== "active");
+    if (wdNotable.length) info("dusk winddown pass", Object.fromEntries(wdNotable));
     await writeEligibility(redis as never, await cachedMarkets(redis), loadLaunchConfig()).catch(
       (e) => log.warn("dusk eligibility failed", { error: errMsg(e) }),
     );
