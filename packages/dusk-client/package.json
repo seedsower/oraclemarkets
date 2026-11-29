@@ -1,0 +1,26 @@
+{
+  "name": "@oracle-markets/dusk-client",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Omnipair Dusk integration for Oracle Markets (devnet only). Phase 0: discovery scripts.",
+  "license": "MIT",
+  "scripts": {
+    "smoke": "tsx scripts/dusk-devnet-smoke.ts",
+    "jump-sim": "tsx scripts/dusk-resolution-jump-sim.ts",
+    "test": "node --import tsx --test 'src/**/*.test.ts' 'scripts/**/*.test.ts'",
+    "type-check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@anchor-lang/core": "^1.2.0",
+    "@coral-xyz/anchor": "0.32.1",
+    "@omnipair/dusk-sdk": "2.24.1-next.20261114",
+    "@pm-amm/sdk": "workspace:*",
+    "@solana/spl-token": "^0.4.14",
+    "@solana/web3.js": "^1.98.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.4",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3"
+  }
+}
