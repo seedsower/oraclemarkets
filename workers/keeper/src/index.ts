@@ -172,7 +172,13 @@ async function main(): Promise<void> {
 
   let idleMs = ctx.cfg.intervalMs;
   const trigger = loadTriggerConfig();
-  const dusk = await makeDuskJob(ctx.redis, ctx.cfg.rpcUrl).catch((e) => {
+  const dusk = await makeDuskJob(
+    ctx.redis,
+    ctx.cfg.rpcUrl,
+    ctx.reader,
+    ctx.cfg.programId,
+    ctx.cfg.collateralMint,
+  ).catch((e) => {
     log.error("dusk job failed to start; dusk indexing off", { error: errMsg(e) });
     return null;
   });

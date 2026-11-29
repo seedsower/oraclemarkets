@@ -28,6 +28,7 @@ import { OpenInWallet } from "@/components/open-in-wallet";
 import { CategoryEditor } from "@/components/category-editor";
 import { MarketArt } from "@/components/market-art";
 import { CuratedSource } from "@/components/curated-source";
+import { LeverageBadge } from "@/components/leverage-badge";
 import { needsWalletApp } from "@/lib/wallet-links";
 import { useEffect, useRef, useState } from "react";
 import { useWallet } from "@solana/wallet-adapter-react";
@@ -122,6 +123,7 @@ export function MarketPage({ id }: { id: string }) {
                 <div className="flex items-center gap-[12px] flex-wrap">
                   <h2 className="text-title">{name}</h2>
                   {headerBadge}
+                  <LeverageBadge account={market.publicKey} />
                   <button
                     onClick={() => {
                       navigator.clipboard.writeText(window.location.href);

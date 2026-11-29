@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { PublicKey } from "@solana/web3.js";
-import { categoryAdmins } from "@/lib/categories";
 import { curatorRunMessage, type CuratorRunState } from "@/lib/curator-run";
-import { FEATURED_AUTHORITIES } from "@/lib/featured-list";
+import { adminWallets } from "@/lib/server/admin-wallets";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { redis } from "@/lib/redis";
 import { CATEGORY_MAX_SKEW_SECS, verifyWalletSignature } from "@/lib/server/categories";
@@ -13,15 +12,6 @@ const REQUEST_KEY = "curator:run-request";
 const STATUS_KEY = "curator:run-status";
 /** A request the keeper hasn't picked up within an hour is dropped. */
 const REQUEST_TTL_SECS = 3600;
-
-/** CURATOR_ADMINS (server-only, comma-separated) + the category admins. */
-function admins(): Set<string> {
-  const extra = (process.env.CURATOR_ADMINS ?? "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  return new Set([...categoryAdmins(FEATURED_AUTHORITIES), ...extra]);
-}
 
 function isPubkey(v: unknown): v is string {
   try {
@@ -74,7 +64,7 @@ export async function POST(req: Request) {
   const who = signer as string;
   if (!verifyWalletSignature(curatorRunMessage(ts, preview), signature, who))
     return NextResponse.json({ error: "Bad signature." }, { status: 401 });
-  if (!admins().has(who))
+  if (!adminWallets().has(who))
     return NextResponse.json(
       { error: "Only an admin wallet can run the curator." },
       { status: 403 },

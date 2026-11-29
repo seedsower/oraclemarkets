@@ -19,6 +19,7 @@ import { BetsToResolve } from "@/components/bet/bets-to-resolve";
 import { CuratorReview } from "@/components/curator-review";
 import { CuratorRun } from "@/components/curator-run";
 import { CuratorRuns } from "@/components/curator-runs";
+import { DuskLeverageAdmin } from "@/components/dusk-leverage-admin";
 import { DebateFinder } from "@/components/debate-finder";
 import { seriesColor } from "@/components/multi-line-chart";
 
@@ -368,6 +369,14 @@ export default function AdminPage() {
         <CuratorRun />
         <div className="text-caption mt-[20px] mb-[8px]">RECENT CURATOR RUNS</div>
         <CuratorRuns />
+
+        <div className="text-caption mt-[32px] mb-[12px]">LEVERAGE (OMNIPAIR DUSK, DEVNET)</div>
+        <p className="text-[11px] text-muted font-mono mb-[12px]">
+          Opens a Dusk YES/USDC or NO/USDC market for an outcome token: the operator key creates it,
+          the curator wallet buys the outcome half on pm-AMM and seeds it. Experimental, unaudited
+          third-party protocol; positions must be wound down before expiry.
+        </p>
+        <DuskLeverageAdmin />
 
         <div className="text-caption mt-[32px] mb-[12px]">CURATED MARKETS TO REVIEW</div>
         <p className="text-[11px] text-muted font-mono mb-[12px]">

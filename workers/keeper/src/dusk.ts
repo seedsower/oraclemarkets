@@ -1,22 +1,90 @@
 /**
- * Dusk event indexing (Phase 1), only when DUSK_ENABLED=true. Indexes every
- * linked Dusk market into Redis (dusk:pos:*, dusk:open:*, dusk:liq:*) at most
- * every DUSK_INDEX_EVERY_SECS (default 60). A bad Dusk config is logged and
- * disables this job; it never stops the keeper.
+ * Omnipair Dusk jobs, only when DUSK_ENABLED=true (see packages/dusk-client):
+ *   - index linked Dusk markets (dusk:pos:*, dusk:open:*, dusk:liq:*)
+ *   - snapshot launch eligibility for /admin (dusk:eligible)
+ *   - run one queued "Enable leverage" request (dusk:launch-requests), when
+ *     DUSK_OPERATOR_KEYPAIR (market operator) and DUSK_TREASURY_KEYPAIR (seed
+ *     funder: the curator wallet) are set
+ * At most every DUSK_INDEX_EVERY_SECS (default 60). A bad Dusk config is logged
+ * and disables these jobs; it never stops the keeper.
  */
 import { Connection, PublicKey } from "@solana/web3.js";
 import type IORedis from "ioredis";
-import { indexAll, loadDuskConfig, sdkDecoder } from "@oracle-markets/dusk-client";
+import { marketView, type PmAmmClient } from "@pm-amm/sdk";
+import {
+  indexAll,
+  loadDuskConfig,
+  loadLaunchConfig,
+  parseKeypair,
+  processLaunchRequests,
+  sdkDecoder,
+  writeEligibility,
+  type DuskConfig,
+  type LaunchDeps,
+  type OmMarketRow,
+} from "@oracle-markets/dusk-client";
+import { LIST_KEYS } from "./cache";
 import { log, errMsg } from "./log";
 
 export type DuskJob = () => Promise<void>;
+const info = (m: string, extra?: object) => log.info(m, (extra ?? {}) as Record<string, unknown>);
 
-export async function makeDuskJob(redis: IORedis, keeperRpcUrl: string): Promise<DuskJob | null> {
-  let cfg;
+/** Launch deps, or null (with a log line) when the keys aren't configured. */
+function launchDeps(
+  cfg: DuskConfig,
+  connection: Connection,
+  redis: IORedis,
+  reader: PmAmmClient,
+  omProgramId: PublicKey,
+  usdcMint: PublicKey,
+): LaunchDeps | null {
+  const op = process.env.DUSK_OPERATOR_KEYPAIR;
+  const tr = process.env.DUSK_TREASURY_KEYPAIR;
+  if (!op || !tr) {
+    log.info("dusk launches off (DUSK_OPERATOR_KEYPAIR / DUSK_TREASURY_KEYPAIR not set)");
+    return null;
+  }
+  const operator = parseKeypair(op);
+  const treasury = parseKeypair(tr);
+  info("dusk launches on", {
+    operator: operator.publicKey.toBase58(),
+    treasury: treasury.publicKey.toBase58(),
+  });
+  return {
+    connection,
+    kv: redis as never,
+    dusk: cfg,
+    cfg: loadLaunchConfig(),
+    operator,
+    treasury,
+    omProgramId,
+    usdcMint,
+    log: info,
+    readMarket: async (om) => {
+      const acct = await reader.fetchMarket(new PublicKey(om));
+      if (!acct) throw new Error(`OM market ${om} not found`);
+      return marketView(om, acct, Math.floor(Date.now() / 1000)) as unknown as OmMarketRow;
+    },
+  };
+}
+
+async function cachedMarkets(redis: IORedis): Promise<OmMarketRow[]> {
+  const raw = await redis.get(LIST_KEYS.markets);
+  return raw ? ((JSON.parse(raw) as { items: OmMarketRow[] }).items ?? []) : [];
+}
+
+export async function makeDuskJob(
+  redis: IORedis,
+  keeperRpcUrl: string,
+  reader: PmAmmClient,
+  omProgramId: PublicKey,
+  usdcMint: PublicKey,
+): Promise<DuskJob | null> {
+  let cfg: DuskConfig;
   try {
     cfg = loadDuskConfig({ ...process.env, RPC_URL: process.env.DUSK_RPC_URL || keeperRpcUrl });
   } catch (e) {
-    log.error("dusk config invalid; dusk indexing off", { error: errMsg(e) });
+    log.error("dusk config invalid; dusk jobs off", { error: errMsg(e) });
     return null;
   }
   if (!cfg.enabled) return null;
@@ -25,8 +93,9 @@ export async function makeDuskJob(redis: IORedis, keeperRpcUrl: string): Promise
   const programId = new PublicKey(cfg.programId);
   const everyMs = Math.max(10, Number(process.env.DUSK_INDEX_EVERY_SECS) || 60) * 1000;
   const maxTx = Math.max(1, Number(process.env.DUSK_INDEX_MAX_TX) || 200);
+  const launches = launchDeps(cfg, connection, redis, reader, omProgramId, usdcMint);
   let last = 0;
-  log.info("dusk indexing on", {
+  info("dusk jobs on", {
     cluster: cfg.cluster,
     programId: cfg.programId,
     everySecs: everyMs / 1000,
@@ -35,16 +104,23 @@ export async function makeDuskJob(redis: IORedis, keeperRpcUrl: string): Promise
     if (Date.now() - last < everyMs) return;
     last = Date.now();
     const r = await indexAll(
-      {
-        connection,
-        kv: redis,
-        programId,
-        decoder,
-        bs58decode,
-        log: (m, extra) => log.info(m, (extra ?? {}) as Record<string, unknown>),
-      },
+      { connection, kv: redis, programId, decoder, bs58decode, log: info },
       maxTx,
     );
-    if (r.txs || r.errors) log.info("dusk index pass", r);
+    if (r.txs || r.errors) info("dusk index pass", r);
+    await writeEligibility(redis as never, await cachedMarkets(redis), loadLaunchConfig()).catch(
+      (e) => log.warn("dusk eligibility failed", { error: errMsg(e) }),
+    );
+    if (launches) {
+      const done = await processLaunchRequests(launches);
+      if (done)
+        info("dusk launch", {
+          om: done.omMarket,
+          side: done.side,
+          status: done.status,
+          duskMarket: done.duskMarket ?? null,
+          error: done.error ?? null,
+        });
+    }
   };
 }
