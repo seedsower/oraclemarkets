@@ -17,7 +17,8 @@
     "@pm-amm/sdk": "workspace:*",
     "@solana/spl-token": "^0.4.14",
     "@solana/web3.js": "^1.98.4",
-    "ioredis": "^6.0.0"
+    "ioredis": "^6.0.0",
+    "@oracle-markets/dusk-client": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.20.4",

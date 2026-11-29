@@ -27,6 +27,7 @@ import { loadConfig, type KeeperConfig } from "./config";
 import { log, errMsg } from "./log";
 import { isRateLimited, withBackoff } from "./rpc";
 import { loadTriggerConfig, maybeTriggerCurator } from "./curator-trigger";
+import { makeDuskJob } from "./dusk";
 
 const MAX_IDLE_MS = 5 * 60_000;
 
@@ -171,11 +172,16 @@ async function main(): Promise<void> {
 
   let idleMs = ctx.cfg.intervalMs;
   const trigger = loadTriggerConfig();
+  const dusk = await makeDuskJob(ctx.redis, ctx.cfg.rpcUrl).catch((e) => {
+    log.error("dusk job failed to start; dusk indexing off", { error: errMsg(e) });
+    return null;
+  });
   while (!stopping) {
     // Independent of the RPC: a failed tick must not swallow a manual curator run.
     await maybeTriggerCurator(ctx.redis, trigger)
       .then((r) => r !== "none" && log.info("curator run request", { result: r }))
       .catch((e) => log.warn("curator trigger failed", { error: errMsg(e) }));
+    await dusk?.().catch((e) => log.warn("dusk index failed", { error: errMsg(e) }));
     try {
       await tick(ctx);
       idleMs = ctx.cfg.intervalMs;

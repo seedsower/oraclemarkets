@@ -138,10 +138,16 @@ importers:
       '@solana/web3.js':
         specifier: ^1.98.4
         version: 1.98.4(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@6.0.6)
+      ioredis:
+        specifier: ^6.0.0
+        version: 6.0.0
     devDependencies:
       '@types/node':
         specifier: ^22.20.4
         version: 22.20.4
+      tsup:
+        specifier: ^8.5.1
+        version: 8.5.1(jiti@2.7.0)(postcss@8.5.15)(tsx@4.23.15)(typescript@5.9.3)(yaml@2.9.0)
       tsx:
         specifier: ^4.23.15
         version: 4.23.15
@@ -209,6 +215,9 @@ importers:
       '@anchor-lang/core':
         specifier: ^1.0.2
         version: 1.0.2(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@6.0.6)
+      '@oracle-markets/dusk-client':
+        specifier: workspace:*
+        version: link:../../packages/dusk-client
       '@pm-amm/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk

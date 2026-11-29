@@ -10,10 +10,11 @@ RUN corepack enable && corepack prepare pnpm@10.33.0 --activate
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/sdk/ packages/sdk/
+COPY packages/dusk-client/ packages/dusk-client/
 COPY workers/keeper/ workers/keeper/
 
 RUN pnpm install --frozen-lockfile --filter @oracle-markets/keeper...
-RUN pnpm --filter @pm-amm/sdk build && pnpm --filter @oracle-markets/keeper build
+RUN pnpm --filter @pm-amm/sdk build && pnpm --filter @oracle-markets/dusk-client build && pnpm --filter @oracle-markets/keeper build
 # Self-contained copy: keeper dist + prod node_modules (SDK included, no dev deps).
 RUN pnpm --filter @oracle-markets/keeper deploy --prod --legacy /out
 

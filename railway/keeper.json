@@ -6,6 +6,7 @@
     "watchPatterns": [
       "workers/keeper/**",
       "packages/sdk/**",
+      "packages/dusk-client/**",
       "pnpm-lock.yaml",
       "railway/keeper.json"
     ]
