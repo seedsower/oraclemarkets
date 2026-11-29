@@ -11,7 +11,20 @@ const nextConfig: NextConfig = {
   output: "standalone",
   outputFileTracingRoot: workspaceRoot,
   turbopack: { root: workspaceRoot },
-  serverExternalPackages: ["@anchor-lang/core"],
+  // Dusk (server-side only): loaded at runtime from node_modules so
+  // @omnipair/dusk-sdk is imported after DUSK_PROGRAM_ID is set (see
+  // packages/dusk-client/src/sdk.ts), never bundled or shipped to the browser.
+  serverExternalPackages: [
+    "@anchor-lang/core",
+    "@oracle-markets/dusk-client",
+    "@omnipair/dusk-sdk",
+    "@coral-xyz/anchor",
+    // One shared copy with the Dusk packages: a PublicKey built by a bundled
+    // web3.js breaks inside the external one ("_bn.toArrayLike is not a function").
+    "@solana/web3.js",
+    "@solana/spl-token",
+    "@pm-amm/sdk",
+  ],
 };
 
 export default nextConfig;

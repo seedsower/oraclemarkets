@@ -32,10 +32,11 @@ ENV NEXT_PUBLIC_SOLANA_CLUSTER=$NEXT_PUBLIC_SOLANA_CLUSTER \
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .prettierrc ./
 COPY packages/sdk/ packages/sdk/
+COPY packages/dusk-client/ packages/dusk-client/
 COPY app/ app/
 
 RUN pnpm install --frozen-lockfile --filter app...
-RUN pnpm --filter @pm-amm/sdk build && pnpm --filter app build
+RUN pnpm --filter @pm-amm/sdk build && pnpm --filter @oracle-markets/dusk-client build && pnpm --filter app build
 
 FROM node:22-bookworm-slim AS runtime
 WORKDIR /srv
