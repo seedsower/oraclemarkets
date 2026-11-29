@@ -11,17 +11,10 @@ import { useClient } from "@/lib/pm-amm-client";
 import { useSwapQuote, type SwapMode } from "@/hooks/use-swap-quote";
 import { useTokenInfo } from "@/hooks/use-token-info";
 import { formatAmount } from "@pm-amm/sdk/math";
-import type { SwapDirection } from "@pm-amm/sdk";
-import { PROTOCOL_DAO, quoteReserves } from "@pm-amm/sdk";
+import { quoteReserves } from "@pm-amm/sdk";
+import { buildSwapIxs } from "@/lib/swap-tx";
 import type { MarketData } from "@/hooks/use-markets";
 import type { UserTokens } from "@/hooks/use-user-tokens";
-import { PublicKey, ComputeBudgetProgram, type TransactionInstruction } from "@solana/web3.js";
-import {
-  getAssociatedTokenAddress,
-  createAssociatedTokenAccountInstruction,
-  createCloseAccountInstruction,
-  getAccount,
-} from "@solana/spl-token";
 import { IS_MAINNET, USDC_MINT, solscanTxUrl } from "@/lib/constants";
 import { useFaucet } from "@/lib/faucet";
 import { toast } from "sonner";
@@ -105,93 +98,16 @@ export function TradePanel({
     if (!client || !publicKey || !amount || !quote?.output) return;
     setLoading(true);
     try {
-      const marketPda = new PublicKey(market.publicKey);
-      const collatMint = new PublicKey(market.collateralMint);
-      const yesMintPda = client.yesMint(marketPda);
-      const noMintPda = client.noMint(marketPda);
-      const userCollateral = await getAssociatedTokenAddress(collatMint, publicKey);
-      const userYes = await getAssociatedTokenAddress(yesMintPda, publicKey);
-      const userNo = await getAssociatedTokenAddress(noMintPda, publicKey);
-
-      // Build ATA creation instructions (if needed) to bundle atomically
-      const conn = client.connection;
-      const preIxs: TransactionInstruction[] = [
-        ComputeBudgetProgram.setComputeUnitLimit({ units: 1_400_000 }),
-      ];
-      const atasCreated: { ata: PublicKey; mint: PublicKey }[] = [];
-      for (const [ata, mint] of [
-        [userYes, yesMintPda],
-        [userNo, noMintPda],
-        [userCollateral, collatMint],
-      ] as [PublicKey, PublicKey][]) {
-        try {
-          await getAccount(conn, ata);
-        } catch {
-          preIxs.push(createAssociatedTokenAccountInstruction(publicKey, ata, publicKey, mint));
-          atasCreated.push({ ata, mint });
-        }
-      }
-
-      // Fee-recipient ATAs (2% swap fee → 50% DAO, 50% creator) in the market's
-      // collateral. The DAO key is off-curve. The creator ATA is only needed when
-      // the trader is NOT the creator (else creatorUsdc is null on-chain).
-      const creatorAuthority = new PublicKey(market.authority);
-      const daoAta = await getAssociatedTokenAddress(collatMint, PROTOCOL_DAO, true);
-      try {
-        await getAccount(conn, daoAta);
-      } catch {
-        preIxs.push(
-          createAssociatedTokenAccountInstruction(publicKey, daoAta, PROTOCOL_DAO, collatMint),
-        );
-      }
-      if (!creatorAuthority.equals(publicKey)) {
-        const creatorAta = await getAssociatedTokenAddress(collatMint, creatorAuthority, true);
-        try {
-          await getAccount(conn, creatorAta);
-        } catch {
-          preIxs.push(
-            createAssociatedTokenAccountInstruction(
-              publicKey,
-              creatorAta,
-              creatorAuthority,
-              collatMint,
-            ),
-          );
-        }
-      }
-
-      const direction: SwapDirection =
-        mode === "buy"
-          ? side === "yes"
-            ? "usdcToYes"
-            : "usdcToNo"
-          : side === "yes"
-            ? "yesToUsdc"
-            : "noToUsdc";
-      const lamports = Math.floor(amountNum * ONE);
-
-      // Close ATAs that remain empty after swap (cleanup wallet, recover rent)
-      // Buy YES → NO ATA empty; Buy NO → YES ATA empty
-      // Sell YES → YES ATA may be empty (if sold all); NO ATA empty if just created
-      const postIxs: TransactionInstruction[] = [];
-      const emptyAta = side === "yes" ? userNo : userYes;
-      const wasCreated = atasCreated.some((a) => a.ata.equals(emptyAta));
-      if (wasCreated) {
-        postIxs.push(createCloseAccountInstruction(emptyAta, publicKey, publicKey));
-      }
-
-      // Build the swap ix via the SDK, then compose our own tx so the pre/post
-      // ATA create + close-empty behavior is preserved.
-      const swapIx = await client.ix.swap({
-        signer: publicKey,
-        market: marketPda,
-        direction,
-        amountIn: lamports,
+      const ixs = await buildSwapIxs(
+        client,
+        publicKey,
+        market,
+        mode,
+        side,
+        Math.floor(amountNum * ONE),
         minOutput,
-        creatorAuthority,
-        collateralMint: collatMint,
-      });
-      const tx = await client.sendIxs([...preIxs, swapIx, ...postIxs]);
+      );
+      const tx = await client.sendIxs(ixs);
 
       // Refetch so the post-trade price shows now. Chart points come from the
       // keeper only — browsers never write price history.

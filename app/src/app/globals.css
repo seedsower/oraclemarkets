@@ -251,3 +251,50 @@ body {
     opacity: 0.3;
   }
 }
+
+/* Market page motion (off when the viewer prefers reduced motion). */
+@keyframes om-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes om-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes om-num-flash {
+  from {
+    opacity: 0.35;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sheet-in {
+    animation: om-sheet-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .fade-in {
+    animation: om-fade-in 160ms ease-out;
+  }
+  .num-flash {
+    display: inline-block;
+    animation: om-num-flash 300ms ease-out;
+  }
+}
+.tabular-nums,
+.font-mono {
+  font-variant-numeric: tabular-nums;
+}
+.wallet-adapter-button {
+  white-space: nowrap;
+}

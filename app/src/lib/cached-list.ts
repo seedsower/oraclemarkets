@@ -22,6 +22,11 @@ const CACHE_BACKOFF_MS = 60_000;
 let directUntil = 0;
 const cacheDownUntil = new Map<string, number>();
 
+/** True while reads should bypass the keeper cache (right after a user tx). */
+export function inDirectWindow(): boolean {
+  return Date.now() < directUntil;
+}
+
 /** Read lists straight from the RPC for a while (the keeper lags fresh writes). */
 export function preferDirectRpc(ms = DIRECT_WINDOW_MS): void {
   directUntil = Math.max(directUntil, Date.now() + ms);

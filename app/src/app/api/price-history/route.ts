@@ -20,6 +20,35 @@ function parsePoint(member: string): PricePoint | null {
   }
 }
 
+/** Chart ranges (seconds). Long ranges read the keeper's hourly series + recent fine points. */
+const RANGES: Record<string, number> = {
+  "1h": 3_600,
+  "6h": 21_600,
+  "1d": 86_400,
+  "1w": 604_800,
+  "1m": 2_592_000,
+  all: Infinity,
+};
+
+async function scored(key: string): Promise<PricePoint[]> {
+  const raw = await redis!.zrange(key, 0, -1);
+  return raw.map(parsePoint).filter((p): p is PricePoint => p !== null);
+}
+
+/** `?range=` → points inside the window (fine series, plus hourly for ≥ 1 week). */
+async function rangePoints(market: string, range: string): Promise<PricePoint[]> {
+  const secs = RANGES[range]!;
+  const since = Math.floor(Date.now() / 1000) - secs;
+  const fine = await scored(`market:${market}:prices`);
+  let pts = fine;
+  if (secs >= RANGES["1w"]!) {
+    const hourly = await scored(`market:${market}:prices:1h`);
+    const firstFine = fine[0]?.t ?? Infinity;
+    pts = [...hourly.filter((p) => p.t < firstFine), ...fine];
+  }
+  return pts.filter((p) => p.t >= since);
+}
+
 export async function GET(req: NextRequest) {
   const marketId = req.nextUrl.searchParams.get("market");
   if (!marketId) {
@@ -27,6 +56,15 @@ export async function GET(req: NextRequest) {
   }
   if (!redis) {
     return NextResponse.json({ points: [] }, { headers: CACHE });
+  }
+
+  const range = req.nextUrl.searchParams.get("range");
+  if (range && range in RANGES) {
+    try {
+      return NextResponse.json({ points: await rangePoints(marketId, range) }, { headers: CACHE });
+    } catch {
+      return NextResponse.json({ points: [] }, { headers: CACHE });
+    }
   }
 
   const requested = Number(req.nextUrl.searchParams.get("limit") ?? 50);

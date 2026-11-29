@@ -4,6 +4,7 @@ import "./globals.css";
 import { Providers } from "./providers";
 import { Toaster } from "sonner";
 import { BRAND } from "@/lib/brand";
+import { THEME_SCRIPT } from "@/components/layout/theme-toggle";
 
 const interTight = Inter_Tight({
   subsets: ["latin"],
@@ -51,7 +52,11 @@ export default function RootLayout({
     <html
       lang="en"
       className={`${interTight.variable} ${jetbrainsMono.variable} h-full antialiased`}
+      suppressHydrationWarning
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="min-h-full flex flex-col">
         <Providers>{children}</Providers>
         <Toaster

@@ -1,148 +1,258 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { ChevronDown, Menu, Plus, Search, X } from "lucide-react";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { Wordmark } from "@/components/ui/wordmark";
-import { ENGINE } from "@/lib/brand";
+import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { useMarkets } from "@/hooks/use-markets";
 import { poolValue } from "@pm-amm/sdk/math";
 import { findToken } from "@/lib/tokens";
 import { CLUSTER, IS_MAINNET } from "@/lib/constants";
 import { useFaucet } from "@/lib/faucet";
+import { usd } from "@/lib/format";
 
 const WalletMultiButton = dynamic(
   () => import("@solana/wallet-adapter-react-ui").then((m) => m.WalletMultiButton),
-  { ssr: false },
+  {
+    ssr: false,
+    loading: () => <span className="inline-block h-[40px] w-[132px] rounded-lg bg-surface" />,
+  },
 );
 
-function Stat({ label, value, delta }: { label: string; value: string; delta?: string }) {
-  const isUp = delta?.startsWith("+");
+const NAV = [
+  { href: "/markets", label: "Markets" },
+  { href: "/leaderboard", label: "Leaderboard" },
+  { href: "/wallet", label: "X wallet" },
+  { href: "/docs", label: "Docs" },
+];
+const CREATE = [
+  { href: "/create", label: "Create market" },
+  { href: "/create-group", label: "Create multi-outcome market" },
+  { href: "/create-vault", label: "Open a vault" },
+];
+
+/** Network + totals, only once the market list has loaded (never "$0 · 00" placeholders). */
+function Stats() {
+  const { data: markets } = useMarkets();
+  if (!markets?.length) return null;
+  const active = markets.filter((m) => !m.resolved).length;
+  const tvl = markets.reduce((sum, m) => {
+    if (m.lEff <= 0) return sum;
+    const d = findToken(m.collateralMint)?.decimals ?? 6;
+    return sum + poolValue(m.price, m.lEff) / 10 ** d;
+  }, 0);
   return (
-    <span className="inline-flex items-baseline gap-[8px]">
-      <span className="text-muted">{label}</span>
-      <span className="text-text-hi text-[12px]">{value}</span>
-      {delta && <span className={`text-[11px] ${isUp ? "text-yes" : "text-no"}`}>{delta}</span>}
-    </span>
+    <p className="hidden xl:flex items-center gap-[14px] font-mono text-[11px] text-muted tabular-nums">
+      <span>{CLUSTER}</span>
+      <span>{usd(tvl)} in pools</span>
+      <span>{active} open markets</span>
+    </p>
   );
 }
 
-export function StatusBar() {
-  const { publicKey } = useWallet();
-  const { data: markets } = useMarkets();
-
-  const faucet = useFaucet();
-  const handleFaucet = () => {
-    if (publicKey) void faucet.request(publicKey.toBase58());
-  };
-
-  const activeCount = markets?.filter((m) => !m.resolved).length ?? 0;
-  const totalCount = markets?.length ?? 0;
-
-  // Pool value per market normalized to human units by each token's decimals
-  // (markets can use different collateral). Cross-token sum → a rough proxy.
-  const totalTvl =
-    markets?.reduce((sum, m) => {
-      if (m.lEff <= 0) return sum;
-      const d = findToken(m.collateralMint)?.decimals ?? 6;
-      return sum + poolValue(m.price, m.lEff) / 10 ** d;
-    }, 0) ?? 0;
-
+function SearchBox({ className = "" }: { className?: string }) {
   return (
-    <div
-      className={[
-        "grid grid-cols-[auto_1fr_auto] gap-x-[32px] gap-y-[8px] items-center",
-        "px-[24px] py-[10px]",
-        "border-b border-line bg-bg",
-        "font-mono text-[11px] text-muted tracking-[0.03em]",
-        "sticky top-0 z-10",
-      ].join(" ")}
+    <form action="/markets" role="search" className={`relative ${className}`}>
+      <label htmlFor="site-search" className="sr-only">
+        Search markets
+      </label>
+      <Search
+        size={16}
+        className="absolute left-[10px] top-1/2 -translate-y-1/2 text-muted pointer-events-none"
+        aria-hidden
+      />
+      <input
+        id="site-search"
+        name="q"
+        type="search"
+        placeholder="Search markets"
+        className="w-full h-[40px] rounded-lg border border-line bg-surface/60 pl-[32px] pr-[10px] text-[14px] text-text outline-none focus:border-accent"
+      />
+    </form>
+  );
+}
+
+function CreateMenu() {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      if (
+        e instanceof KeyboardEvent ? e.key === "Escape" : !ref.current?.contains(e.target as Node)
+      )
+        setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [open]);
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-haspopup="menu"
+        onClick={() => setOpen(!open)}
+        className="inline-flex items-center gap-[4px] h-[40px] px-[10px] rounded-lg text-[14px] text-text-dim hover:text-text-hi hover:bg-surface"
+      >
+        <Plus size={16} aria-hidden /> Create <ChevronDown size={14} aria-hidden />
+      </button>
+      {open && (
+        <div
+          role="menu"
+          className="absolute right-0 top-[46px] z-30 w-[240px] rounded-xl border border-line bg-surface p-[6px] shadow-lg"
+        >
+          {CREATE.map((c) => (
+            <Link
+              key={c.href}
+              role="menuitem"
+              href={c.href}
+              onClick={() => setOpen(false)}
+              className="flex items-center min-h-[44px] px-[10px] rounded-lg text-[14px] text-text hover:bg-surface-2"
+            >
+              {c.label}
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FaucetButton({ className = "" }: { className?: string }) {
+  const { publicKey } = useWallet();
+  const faucet = useFaucet();
+  if (IS_MAINNET || !publicKey) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => void faucet.request(publicKey.toBase58())}
+      disabled={faucet.busy}
+      className={`text-[13px] text-yes hover:text-text-hi disabled:opacity-50 ${className}`}
     >
-      <div className="flex items-center gap-[20px]">
-        <Link href="/" className="shrink-0">
+      {faucet.busy ? "Sending…" : "Get test USDC"}
+    </button>
+  );
+}
+
+function MobileMenu({ onClose }: { onClose: () => void }) {
+  const { publicKey } = useWallet();
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", onKey);
+    document.body.style.overflow = "hidden";
+    ref.current?.querySelector<HTMLElement>("input,a,button")?.focus();
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = "";
+    };
+  }, [onClose]);
+  const item = "flex items-center min-h-[48px] px-[4px] text-[16px] text-text border-b border-line";
+  return (
+    <div className="fixed inset-0 z-50 lg:hidden">
+      <div className="absolute inset-0 bg-black/60 fade-in" onClick={onClose} aria-hidden />
+      <div
+        ref={ref}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Menu"
+        className="absolute inset-y-0 right-0 w-[min(320px,88vw)] bg-bg border-l border-line p-[16px] overflow-y-auto"
+      >
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close menu"
+            className="inline-flex size-[44px] items-center justify-center text-muted hover:text-text-hi"
+          >
+            <X size={20} aria-hidden />
+          </button>
+        </div>
+        <SearchBox className="my-[12px]" />
+        <nav aria-label="Main">
+          {NAV.map((n) => (
+            <Link key={n.href} href={n.href} onClick={onClose} className={item}>
+              {n.label}
+            </Link>
+          ))}
+        </nav>
+        <p className="mt-[20px] mb-[4px] text-[12px] text-muted">Create</p>
+        {CREATE.map((c) => (
+          <Link key={c.href} href={c.href} onClick={onClose} className={item}>
+            {c.label}
+          </Link>
+        ))}
+        {publicKey && (
+          <Link href="/admin" onClick={onClose} className={item}>
+            Admin
+          </Link>
+        )}
+        <div className="mt-[16px] flex items-center justify-between">
+          <FaucetButton className="min-h-[44px]" />
+          <ThemeToggle />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Site header: logo, nav, search, Create menu, wallet. Phones get a compact
+ * bar plus a menu sheet. `stats` shows network totals (off on market pages).
+ */
+export function StatusBar({ stats = true }: { stats?: boolean }) {
+  const { publicKey } = useWallet();
+  const [menu, setMenu] = useState(false);
+  return (
+    <header className="sticky top-0 z-30 border-b border-line bg-bg/90 backdrop-blur">
+      <div className="mx-auto flex h-[60px] max-w-[1400px] items-center gap-[12px] px-[16px] md:px-[24px]">
+        <Link href="/" className="shrink-0" aria-label="Oracle Markets home">
           <Wordmark size={16} tone="light" />
         </Link>
-        <nav className="hidden md:flex items-center gap-[16px]">
-          <Link href="/markets" className="hover:text-text-hi transition-all duration-[120ms]">
-            Markets
-          </Link>
-          <Link href="/wallet" className="hover:text-text-hi transition-all duration-[120ms]">
-            X wallet
-          </Link>
-          <Link href="/leaderboard" className="hover:text-text-hi transition-all duration-[120ms]">
-            Leaderboard
-          </Link>
-          <Link href="/docs" className="hover:text-text-hi transition-all duration-[120ms]">
-            Docs
-          </Link>
-        </nav>
-      </div>
-
-      <div className="hidden md:flex gap-[24px] justify-center">
-        <Stat label="NET" value={CLUSTER.toUpperCase()} />
-        <Stat
-          label="TVL"
-          value={`$${totalTvl.toLocaleString("en-US", { maximumFractionDigits: 0 })}`}
-        />
-        <Stat label="MKTS" value={String(totalCount)} />
-        <Stat label="" value={`${activeCount} active`} />
-      </div>
-
-      <div className="flex items-center gap-[16px]">
-        <a
-          href={ENGINE.upstreamRepoUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="hidden sm:flex items-center gap-[6px] text-muted hover:text-text-hi transition-all duration-[120ms] group"
-        >
-          <svg viewBox="0 0 16 16" className="w-[14px] h-[14px] fill-current">
-            <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z" />
-          </svg>
-          <span className="text-[10px] tracking-[0.05em]">Source</span>
-        </a>
-        <Link
-          href="/create-vault"
-          className="hidden sm:inline text-muted hover:text-text-hi transition-all duration-[120ms]"
-        >
-          OPEN VAULT
-        </Link>
-        {publicKey && (
-          <>
-            {!IS_MAINNET && (
-              <button
-                onClick={handleFaucet}
-                disabled={faucet.busy}
-                className="text-yes hover:text-text-hi transition-all duration-[120ms] cursor-pointer disabled:opacity-50"
-              >
-                {faucet.busy ? "..." : "$FAUCET_mUSDC"}
-              </button>
-            )}
+        <nav aria-label="Main" className="hidden md:flex items-center gap-[2px] ml-[8px]">
+          {NAV.map((n) => (
             <Link
-              href="/admin"
-              className="text-muted hover:text-text-hi transition-all duration-[120ms]"
+              key={n.href}
+              href={n.href}
+              className="inline-flex items-center whitespace-nowrap h-[40px] px-[10px] rounded-lg text-[14px] text-text-dim hover:text-text-hi hover:bg-surface"
             >
-              ADMIN
+              {n.label}
             </Link>
-          </>
-        )}
+          ))}
+        </nav>
+        <SearchBox className="hidden lg:block w-[220px] ml-[8px]" />
+        <div className="flex-1" />
+        {stats && <Stats />}
+        <div className="hidden lg:flex items-center gap-[6px]">
+          <CreateMenu />
+          <FaucetButton className="px-[6px]" />
+          {publicKey && (
+            <Link href="/admin" className="text-[13px] text-muted hover:text-text-hi px-[6px]">
+              Admin
+            </Link>
+          )}
+          <ThemeToggle />
+        </div>
         <WalletMultiButton />
+        <button
+          type="button"
+          onClick={() => setMenu(true)}
+          aria-label="Open menu"
+          aria-expanded={menu}
+          className="lg:hidden inline-flex size-[44px] items-center justify-center rounded-lg text-text-dim hover:text-text-hi"
+        >
+          <Menu size={22} aria-hidden />
+        </button>
       </div>
-
-      {/* Phones: the desktop nav above is hidden, so show the links on their own row. */}
-      <nav className="md:hidden col-span-full flex items-center gap-[18px] text-[12px]">
-        <Link href="/markets" className="hover:text-text-hi">
-          Markets
-        </Link>
-        <Link href="/wallet" className="text-accent hover:text-text-hi">
-          X wallet
-        </Link>
-        <Link href="/leaderboard" className="hover:text-text-hi">
-          Leaders
-        </Link>
-        <Link href="/docs" className="hover:text-text-hi">
-          Docs
-        </Link>
-      </nav>
-    </div>
+      {menu && <MobileMenu onClose={() => setMenu(false)} />}
+    </header>
   );
 }

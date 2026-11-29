@@ -40,3 +40,26 @@
   /* Layout */
   --row: 44px;
 }
+
+/* Light theme (opt-in via the header toggle; `data-theme="light"` on <html>).
+   Outcome colors are darkened so text on the light background passes WCAG AA. */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: oklch(0.985 0.004 268);
+  --surface: oklch(0.965 0.007 268);
+  --surface-2: oklch(0.93 0.01 268);
+  --line: oklch(0.89 0.012 268);
+  --line-2: oklch(0.8 0.016 268);
+  --muted: oklch(0.5 0.025 268);
+  --text-dim: oklch(0.4 0.025 268);
+  --text: oklch(0.27 0.02 268);
+  --text-hi: oklch(0.18 0.02 268);
+  --yes: oklch(0.5 0.14 152);
+  --yes-soft: oklch(0.5 0.14 152 / 0.12);
+  --no: oklch(0.53 0.19 25);
+  --no-soft: oklch(0.53 0.19 25 / 0.1);
+  --accent: oklch(0.5 0.19 295);
+  --accent-soft: oklch(0.5 0.19 295 / 0.12);
+  --glow-1: oklch(0.75 0.12 295 / 0.18);
+  --glow-2: oklch(0.8 0.08 210 / 0.14);
+}

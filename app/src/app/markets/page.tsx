@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { StatusBar } from "@/components/layout/status-bar";
 import { MarketTable, type FeedItem } from "@/components/market-table";
 import { MarketDetailPanel } from "@/components/market-detail-panel";
@@ -51,6 +51,9 @@ export default function Markets() {
   const { data: curatedData } = useCurated();
   const featured = useMemo(() => new Set(curatedData?.featured ?? []), [curatedData]);
   const [sort, setSort] = useState<Sort>("tvl");
+  // ?q= from the header search box (or the market not-found page).
+  const [query, setQuery] = useState("");
+  useEffect(() => setQuery(new URLSearchParams(window.location.search).get("q")?.trim() ?? ""), []);
 
   /** Build the unified feed: standalone markets (drop legs) + group rows
    *  (one per GroupMarket, collapsing N legs). */
@@ -76,6 +79,13 @@ export default function Markets() {
       result = result.filter(
         (it) =>
           categoryOf(it.kind === "market" ? it.market.publicKey : it.group.publicKey) === category,
+      );
+    }
+
+    if (query) {
+      const q = query.toLowerCase();
+      result = result.filter((it) =>
+        (it.kind === "market" ? it.market.name : it.group.name).toLowerCase().includes(q),
       );
     }
 
@@ -132,7 +142,7 @@ export default function Markets() {
     const active = result.filter(isItemActive).sort(cmp);
     const inactive = result.filter((it) => !isItemActive(it)).sort(cmp);
     return [...active, ...inactive];
-  }, [markets, groups, filter, sort, userPositions, category, categoryOf, featured]);
+  }, [markets, groups, filter, sort, userPositions, category, categoryOf, featured, query]);
 
   const selectedMarket =
     selectedId === null ? null : (allMarkets?.find((m) => m.publicKey === selectedId) ?? null);
@@ -228,6 +238,23 @@ export default function Markets() {
 
           {/* Bets taking stakes (e.g. opened from X) — hidden when none */}
           <CategoryFilter value={category} onChange={setCategory} />
+          {query && (
+            <p className="px-[24px] py-[10px] text-[14px] text-text-dim border-b border-line">
+              Results for “{query}” ·{" "}
+              <button
+                type="button"
+                className="text-accent hover:text-text-hi"
+                onClick={() => {
+                  setQuery("");
+                  const url = new URL(window.location.href);
+                  url.searchParams.delete("q");
+                  window.history.replaceState(null, "", url);
+                }}
+              >
+                Clear
+              </button>
+            </p>
+          )}
 
           <OpenBets category={category} />
 
