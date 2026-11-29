@@ -5,6 +5,8 @@
  *   - run one queued "Enable leverage" request (dusk:launch-requests), when
  *     DUSK_OPERATOR_KEYPAIR (market operator) and DUSK_TREASURY_KEYPAIR (seed
  *     funder: the curator wallet) are set
+ *   - price alignment (Phase 3) every DUSK_ARB_EVERY_SECS (120) with the treasury,
+ *     unless DUSK_ARB_ENABLED=false
  * At most every DUSK_INDEX_EVERY_SECS (default 60). A bad Dusk config is logged
  * and disables these jobs; it never stops the keeper.
  */
@@ -12,6 +14,8 @@ import { Connection, PublicKey } from "@solana/web3.js";
 import type IORedis from "ioredis";
 import { marketView, type PmAmmClient } from "@pm-amm/sdk";
 import {
+  arbPass,
+  loadArbConfig,
   indexAll,
   loadDuskConfig,
   loadLaunchConfig,
@@ -95,6 +99,12 @@ export async function makeDuskJob(
   const maxTx = Math.max(1, Number(process.env.DUSK_INDEX_MAX_TX) || 200);
   const launches = launchDeps(cfg, connection, redis, reader, omProgramId, usdcMint);
   let last = 0;
+  let lastArb = 0;
+  const arbEveryMs = Math.max(30, Number(process.env.DUSK_ARB_EVERY_SECS) || 120) * 1000;
+  const arb =
+    launches && process.env.DUSK_ARB_ENABLED !== "false"
+      ? { ...launches, kv: redis as never, cfg: loadArbConfig() }
+      : null;
   info("dusk jobs on", {
     cluster: cfg.cluster,
     programId: cfg.programId,
@@ -111,6 +121,12 @@ export async function makeDuskJob(
     await writeEligibility(redis as never, await cachedMarkets(redis), loadLaunchConfig()).catch(
       (e) => log.warn("dusk eligibility failed", { error: errMsg(e) }),
     );
+    if (arb && Date.now() - lastArb >= arbEveryMs) {
+      lastArb = Date.now();
+      const r = await arbPass(arb).catch((e) => ({ pass: `error: ${errMsg(e)}` }));
+      const notable = Object.entries(r).filter(([, v]) => !v.startsWith("aligned"));
+      if (notable.length) info("dusk arb pass", Object.fromEntries(notable));
+    }
     if (launches) {
       const done = await processLaunchRequests(launches);
       if (done)
