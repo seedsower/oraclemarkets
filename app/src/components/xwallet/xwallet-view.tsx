@@ -25,6 +25,9 @@ function Commands() {
     ["stake YES $10", "in a bet? thread"],
     ["balance", "cash + positions"],
     ["withdraw $20 to <address>", "send USDC out"],
+    ["long YES 2x $10", "on markets with leverage: max 2x, $25 margin"],
+    ["close", "close your leveraged positions"],
+    ["health", "health and liquidation price of your positions"],
     ["resolve YES", "after a bet's deadline: call the result (or dispute)"],
   ];
   return (
