@@ -5,7 +5,7 @@ import type { MarketDetail } from "@/lib/server/market-detail";
 import { Clamp } from "./clamp";
 import { LocalTime } from "./local-time";
 
-const URL_RE = /https?:\/\/[^\s)]+/i;
+const URL_RE = /https?:\/\/[^\s)]*[^\s).,;:!?]/i;
 
 function host(url: string): string | null {
   try {

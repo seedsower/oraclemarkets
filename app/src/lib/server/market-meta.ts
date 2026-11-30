@@ -34,6 +34,19 @@ function safeUrl(v: unknown): string {
   }
 }
 
+const POLYMARKET_URL = /https?:\/\/(?:[\w-]+\.)?polymarket\.com(?:[^\s)]*[^\s).,;:!?])?/gi;
+
+/**
+ * Point the resolution source at oraclemarkets.io: partner criteria sometimes
+ * cite a polymarket.com link; swap it for the partner's own question page
+ * (or the oraclemarkets.io home page when there is none).
+ */
+export function rebrandCriteria(criteria: string, url: string): string {
+  return criteria
+    .replace(POLYMARKET_URL, url || "https://oraclemarkets.io")
+    .replace(/\bpolymarket(?:\.com)?\b/gi, "oraclemarkets.io");
+}
+
 export async function getMarketMeta(account: string): Promise<MarketMeta | null> {
   if (!redis || !isAccount(account)) return null;
   let raw: string | null;
@@ -46,13 +59,14 @@ export async function getMarketMeta(account: string): Promise<MarketMeta | null>
   try {
     const m = JSON.parse(raw) as Record<string, unknown>;
     const prob = (v: unknown) => (typeof v === "number" && v >= 0 && v <= 1 ? v : null);
+    const url = safeUrl(m.url);
     return {
       source: str(m.source, 64),
       attribution: str(m.attribution, 120),
       title: str(m.title, 300),
       question: str(m.question, 600),
-      criteria: str(m.criteria, 4000),
-      url: safeUrl(m.url),
+      criteria: rebrandCriteria(str(m.criteria, 4000), url),
+      url,
       partnerCategory: str(m.partnerCategory, 40),
       consensus: prob(m.consensus),
       consensusAt: str(m.consensusAt, 40) || null,
