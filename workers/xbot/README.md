@@ -224,6 +224,35 @@ and the bot replies under the post that opened the position.
   or a mainnet RPC. Mainnet needs a managed key service and legal review.
 - End-to-end: `scripts/e2e-money.ts`.
 
+## Leverage from X (Omnipair Dusk, devnet)
+
+On markets with a linked Dusk pool (admin "Enable leverage", see
+`doc/ORACLE_DUSK_INTEGRATION_PROMPT.md`), X wallets can go leveraged long on an
+outcome. Off until `XBOT_DUSK_ENABLED=true`; fixed rules, never Claude:
+
+| Reply                       | Does                                                                  |
+| --------------------------- | --------------------------------------------------------------------- |
+| `long YES 2x $10` (or `NO`) | open a leveraged long on the market in the thread (`#<id>` works too) |
+| `close` / `close YES`       | close your leveraged positions (this market if in a thread, else all) |
+| `health`                    | health, current price and liquidation price of up to 3 positions      |
+
+- **Caps**: max 2x, $25 margin per position, $100 margin a day per user, $1
+  minimum (`XBOT_DUSK_*` can lower them, never raise them). Refused while the
+  market is winding down (from T − 14 days). An open is simulated first and
+  refused if its entry price is worse than the pool price by more than
+  `XBOT_MAX_IMPACT_BPS` + 1%; the transaction then has a slippage floor
+  (`XBOT_DUSK_SLIPPAGE_BPS`, 1%).
+- **Replies** carry the entry, the liquidation price, the date new leverage
+  stops and the date the bot closes the position itself.
+- **Forced close**: the keeper queues every custodial position still open at
+  T − 7 days in `dusk:force-close`; with `DUSK_ENABLED=true` the bot closes each
+  (signed by the X wallet, paid by the bot), logs it in `dusk:force-closed`,
+  replies under the post that opened it, and on failure retries every 5 min and
+  posts an admin alert to `dusk:alerts` (shown in /admin).
+- **Fees**: the bot wallet pays fees and the position rent (refunded to it on close).
+- Transactions come from `@oracle-markets/dusk-client`, the same builders as the
+  web app. End-to-end on devnet: `scripts/e2e-dusk.ts`.
+
 ## Calling a bet's result from X
 
 After a bet's deadline, people in it reply `@bot resolve YES` (or NO) to call the

@@ -90,7 +90,10 @@ export async function handleMoney(ctx: MoneyCtx, m: Mention, cmd: MoneyCommand):
 }
 
 /** The user's wallet; a new one gets the starter balance. */
-async function walletFor(ctx: MoneyCtx, m: Mention): Promise<{ kp: Keypair; intro: string }> {
+export async function walletFor(
+  ctx: MoneyCtx,
+  m: Mention,
+): Promise<{ kp: Keypair; intro: string }> {
   const { kp, created } = await ctx.wallets.getOrCreate(m.authorId, m.username);
   if (!created) return { kp, intro: "" };
   await ctx.custody.fund(kp.publicKey);

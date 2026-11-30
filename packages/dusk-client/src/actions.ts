@@ -91,31 +91,42 @@ function checkLeverage(c: ActionCtx, leverageBps: number) {
     throw new Error(`leverage must be above 1× and at most ${c.maxLeverage}×`);
 }
 
+export interface OpenOptions {
+  positionId?: PublicKey;
+  /** Funds the ATAs and the position's rent (the X bot pays for its custodial wallets). Default: owner. */
+  payer?: PublicKey;
+  /** Slippage floor on the outcome tokens bought (raw). Default 0 (the web UI shows the quote first). */
+  minCollateralOut?: bigint;
+}
+
 /** Open a long: ATAs + open_leverage. Margin is USDC (raw). */
 export async function buildOpenLeverage(
   c: ActionCtx,
   owner: PublicKey,
   marginRaw: bigint,
   leverageBps: number,
-  positionId = Keypair.generate().publicKey,
+  opts: OpenOptions = {},
 ) {
+  const positionId = opts.positionId ?? Keypair.generate().publicKey;
+  const payer = opts.payer ?? owner;
   assertDuskActionAllowed(c.link, "open_leverage");
   checkLeverage(c, leverageBps);
   if (marginRaw <= 0n) throw new Error("margin must be positive");
   const outcome = outcomeMint(c);
   const ixs: TransactionInstruction[] = [
-    ensureAta(owner, outcome, owner),
-    ensureAta(owner, c.usdcMint, owner),
+    ensureAta(payer, outcome, owner),
+    ensureAta(payer, c.usdcMint, owner),
     await c.dusk.write.buildOpenLeverageInstruction({
       market: new PublicKey(c.link.duskMarket),
       owner,
+      payer,
       positionId,
       debtAsset: "quote",
       debtMint: c.usdcMint,
       collateralMint: outcome,
       marginAmount: marginRaw.toString(),
       multiplierBps: String(leverageBps),
-      minCollateralOut: "0",
+      minCollateralOut: (opts.minCollateralOut ?? 0n).toString(),
     }),
   ];
   return { ixs, positionId };
@@ -141,15 +152,16 @@ export async function quoteOpenLeverage(
   owner: PublicKey,
   marginRaw: bigint,
   leverageBps: number,
+  payer = owner,
 ) {
-  const { ixs, positionId } = await buildOpenLeverage(c, owner, marginRaw, leverageBps);
+  const { ixs, positionId } = await buildOpenLeverage(c, owner, marginRaw, leverageBps, { payer });
   const market = new PublicKey(c.link.duskMarket);
   const [position] = c.sdk.deriveLeveragePositionAddress(market, owner, positionId);
   const tx = new Transaction().add(
     ComputeBudgetProgram.setComputeUnitLimit({ units: 1_000_000 }),
     ...ixs,
   );
-  tx.feePayer = owner;
+  tx.feePayer = payer;
   tx.recentBlockhash = (await c.connection.getLatestBlockhash("confirmed")).blockhash;
   const sim = await c.connection.simulateTransaction(tx, undefined, [position]);
   if (sim.value.err) throw new Error(simulationError(sim.value.logs, sim.value.err));
@@ -167,6 +179,8 @@ export async function quoteOpenLeverage(
   const info = await marketInfo(c);
   return {
     positionId: positionId.toBase58(),
+    /** Raw outcome tokens the simulated open bought, as a string (JSON-safe; for a slippage floor). */
+    collateralRaw: raw(pos.collateralAmount).toString(),
     margin,
     debt,
     collateral,
@@ -183,7 +197,12 @@ export async function quoteOpenLeverage(
 }
 
 /** Close a long completely; the floor is 99% of the simulated payout. */
-export async function buildCloseLeverage(c: ActionCtx, owner: PublicKey, positionId: PublicKey) {
+export async function buildCloseLeverage(
+  c: ActionCtx,
+  owner: PublicKey,
+  positionId: PublicKey,
+  payer = owner,
+) {
   assertDuskActionAllowed(c.link, "close_leverage");
   const outcome = outcomeMint(c);
   const market = new PublicKey(c.link.duskMarket);
@@ -198,10 +217,10 @@ export async function buildCloseLeverage(c: ActionCtx, owner: PublicKey, positio
     closeBps: 10_000,
     ownerDebtAccount: ata(c.usdcMint, owner),
   };
-  const pre = [ensureAta(owner, c.usdcMint, owner)];
+  const pre = [ensureAta(payer, c.usdcMint, owner)];
   const [out] = await simulateTokenDeltas(
     c.connection,
-    owner,
+    payer,
     [...pre, await c.dusk.write.closeLeverageInstruction({ ...params, minAmountOut: "0" })],
     [ata(c.usdcMint, owner)],
   );
@@ -271,7 +290,12 @@ export async function buildBorrow(
 }
 
 /** Repay all USDC debt (principal + interest, from a fresh preview) and withdraw all collateral. */
-export async function buildRepayAndWithdraw(c: ActionCtx, owner: PublicKey, positionId: PublicKey) {
+export async function buildRepayAndWithdraw(
+  c: ActionCtx,
+  owner: PublicKey,
+  positionId: PublicKey,
+  payer = owner,
+) {
   const outcome = outcomeMint(c);
   const market = new PublicKey(c.link.duskMarket);
   const [position] = c.sdk.deriveBorrowPositionAddress(market, owner, positionId);
@@ -284,7 +308,7 @@ export async function buildRepayAndWithdraw(c: ActionCtx, owner: PublicKey, posi
   })) as unknown as Record<string, unknown>;
   const debt = raw(pv.fixedQuoteDebt);
   const lend = { market, owner, positionId };
-  const ixs: TransactionInstruction[] = [ensureAta(owner, outcome, owner)];
+  const ixs: TransactionInstruction[] = [ensureAta(payer, outcome, owner)];
   if (debt > 0n)
     ixs.push(
       await c.dusk.write.repayInstruction({
@@ -441,4 +465,18 @@ export async function positionView(c: ActionCtx, kind: "leverage" | "borrow", po
     threshold: 0,
     liquidationPrice: collateral > 0 && cf > 0 ? debt / (collateral * cf) : 0,
   };
+}
+
+/** The seed (`positionId`) of an existing position, read from its account; null if it's gone. */
+export async function positionSeed(
+  c: ActionCtx,
+  kind: "leverage" | "borrow",
+  position: PublicKey,
+): Promise<PublicKey | null> {
+  const acct = (await (
+    kind === "leverage"
+      ? c.dusk.get.leveragePosition(position)
+      : c.dusk.get.borrowPosition(position)
+  ).catch(() => null)) as { positionId?: PublicKey } | null;
+  return acct?.positionId ?? null;
 }

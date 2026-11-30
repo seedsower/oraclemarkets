@@ -3,7 +3,7 @@
   "build": {
     "builder": "DOCKERFILE",
     "dockerfilePath": "workers/xbot/Dockerfile",
-    "watchPatterns": ["workers/xbot/**", "packages/sdk/**", "pnpm-lock.yaml", "railway/xbot.json"]
+    "watchPatterns": ["workers/xbot/**", "packages/sdk/**", "packages/dusk-client/**", "pnpm-lock.yaml", "railway/xbot.json"]
   },
   "deploy": {
     "restartPolicyType": "ALWAYS"

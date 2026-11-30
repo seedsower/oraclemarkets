@@ -2,7 +2,7 @@
   "name": "@oracle-markets/xbot",
   "version": "0.1.0",
   "private": true,
-  "description": "Oracle Markets mention bot: replies to @mentions with market links (which unfurl as Blinks). Never trades.",
+  "description": "Oracle Markets mention bot: replies to @mentions with market links (which unfurl as Blinks), trading and leverage from custodial X wallets on devnet.",
   "license": "MIT",
   "main": "dist/index.js",
   "scripts": {
@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@anchor-lang/core": "^1.2.0",
+    "@oracle-markets/dusk-client": "workspace:*",
     "@pm-amm/sdk": "workspace:*",
     "@solana/spl-token": "^0.4.14",
     "@solana/web3.js": "^1.98.4",

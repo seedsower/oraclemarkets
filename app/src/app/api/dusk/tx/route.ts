@@ -46,7 +46,7 @@ async function build(ctx: ActionCtx, owner: PublicKey, b: Body) {
         owner,
         need(toRaw(b.margin), "a margin"),
         Math.round(Number(b.leverage) * 10_000),
-        pid,
+        { positionId: pid },
       );
       return { ixs: r.ixs, positionId: r.positionId.toBase58() };
     }

@@ -31,6 +31,7 @@ import { indexTrades } from "./trades-index";
 import { finderPass } from "./finder";
 import { announcePass } from "./announce";
 import { Wallets } from "./wallets";
+import { duskBotConfig, forceClosePass, makeDuskBot } from "./dusk-bot";
 
 const maxId = (a: string | null, b: string | null) =>
   !a ? b : !b ? a : BigInt(a) >= BigInt(b) ? a : b;
@@ -92,6 +93,12 @@ async function cycle(ctx: BotCtx): Promise<void> {
       log.warn("payout pass failed", { error: errMsg(e) }),
     );
   }
+  // Dusk wind-down: close custodial leverage positions the keeper queued (T − 7 d).
+  if (ctx.dusk) {
+    await forceClosePass(ctx.dusk, ctx.source, ctx.cfg.dryRun).catch((e) =>
+      log.warn("dusk forced-close pass failed", { error: errMsg(e) }),
+    );
+  }
   // Leaderboard: index new trades every poll, rebuild the board every 10 min.
   if (ctx.money) {
     const m = ctx.money;
@@ -147,6 +154,29 @@ function makeMoney(
   };
 }
 
+/** Leverage from X + forced closes, when DUSK_ENABLED=true and custody is on. */
+async function makeDusk(money: MoneyCtx | null) {
+  const cfg = duskBotConfig(process.env);
+  if (!cfg) return null;
+  if (!money) {
+    log.warn("DUSK_ENABLED but trading from X is off: no forced closes, no leverage commands");
+    return null;
+  }
+  try {
+    const bot = await makeDuskBot(cfg, money);
+    log.info("dusk enabled", {
+      commands: cfg.commands,
+      program: cfg.dusk.programId,
+      ...cfg.limits,
+      slippageBps: cfg.slippageBps,
+    });
+    return bot;
+  } catch (e) {
+    log.error("dusk failed to start; leverage from X off", { error: errMsg(e) });
+    return null;
+  }
+}
+
 /** Real X client (resolving the bot's user id if unset), a fixture, or null. */
 async function makeSource(
   cfg: BotCtx["cfg"],
@@ -200,7 +230,8 @@ async function main(): Promise<void> {
     });
   }
   const money = makeMoney(cfg, store, betClient);
-  const ctx: BotCtx | null = made ? { cfg, store, betClient, claude, money, ...made } : null;
+  const dusk = await makeDusk(money);
+  const ctx: BotCtx | null = made ? { cfg, store, betClient, claude, money, dusk, ...made } : null;
   let stopping = false;
   let wake: (() => void) | null = null;
   const stop = () => {

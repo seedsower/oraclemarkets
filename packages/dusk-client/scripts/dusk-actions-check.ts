@@ -58,7 +58,9 @@ async function main() {
 
   const q = await quoteOpenLeverage(c, me, 1_000_000n, 20_000);
   console.log("leverage quote", q);
-  const open = await buildOpenLeverage(c, me, 1_000_000n, 20_000, new PublicKey(q.positionId));
+  const open = await buildOpenLeverage(c, me, 1_000_000n, 20_000, {
+    positionId: new PublicKey(q.positionId),
+  });
   console.log("opened", await send(connection, kp, open.ixs));
   const close = await buildCloseLeverage(c, me, open.positionId);
   console.log(

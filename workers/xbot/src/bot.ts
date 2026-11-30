@@ -1,3 +1,6 @@
+import type { DuskBot } from "./dusk-bot";
+import { parseDusk } from "./dusk-commands";
+import { handleDusk } from "./dusk-replies";
 import { hasTopic, parseCommand, stripMentions, type Command } from "./commands";
 import { mergeAssist, needsAssist, type Claude } from "./claude";
 import type { XbotConfig } from "./config";
@@ -31,6 +34,8 @@ export interface BotCtx {
   claude: Claude | null;
   /** Trading from X with custodial wallets (devnet); null when off. */
   money: MoneyCtx | null;
+  /** Leverage from X (Omnipair Dusk) + the forced-close executor; null when off. */
+  dusk?: DuskBot | null;
 }
 
 export type Outcome =
@@ -140,6 +145,15 @@ export async function handleMention(ctx: BotCtx, raw: Mention): Promise<Outcome>
       ? `(dry run) would run ${money.kind}`
       : await handleMoney(ctx.money!, raw, money);
     return deliver(ctx, raw, text, money.kind, null);
+  }
+  // Leverage commands (XBOT_DUSK_ENABLED): same rules as money commands.
+  const dusk = ctx.dusk?.cfg.commands ? parseDusk(stripMentions(raw.text)) : null;
+  if (dusk) {
+    if (await capReached(ctx)) return { action: "skipped", reason: "daily reply cap" };
+    const text = ctx.cfg.dryRun
+      ? `(dry run) would run ${dusk.kind}`
+      : await handleDusk(ctx.dusk!, raw, dusk);
+    return deliver(ctx, raw, text, dusk.kind, null);
   }
   const { cmd, m, followUp } = await understand(ctx, raw);
   if (!cmd) return { action: "skipped", reason: "no command" };
