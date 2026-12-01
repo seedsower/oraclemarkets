@@ -1,18 +1,57 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { LandingNav } from "@/components/layout/landing-nav";
 import { CopyCommand } from "@/components/ui/copy-command";
 import { CodeBlock } from "@/components/ui/code-block";
 import { BRAND, ENGINE } from "@/lib/brand";
+import { LeverageDocs } from "@/components/docs/leverage-docs";
+import { XBotDocs } from "@/components/docs/x-bot-docs";
 
-type Tab = "simple" | "detailed";
+type Tab = "simple" | "x" | "leverage" | "detailed";
 
-/** In-app docs. Two tabs: a plain-language overview, and a per-function
- *  reference. The exhaustive reference lives in doc/api-reference.md. */
-export default function DocsPage() {
+/** URL hash ↔ tab, so /docs#x-bot and /docs#leverage open the right tab. */
+const HASH: Record<Tab, string> = {
+  simple: "",
+  x: "x-bot",
+  leverage: "leverage",
+  detailed: "reference",
+};
+
+const HEAD: Record<Tab, [string, string]> = {
+  simple: ["How it works", ""],
+  x: ["Bet from 𝕏", "Open, take sides and settle a market by replying on X."],
+  leverage: ["Leverage", "Leveraged positions, borrowing and lending on outcome tokens."],
+  detailed: [
+    "",
+    "Every on-chain instruction and every @pm-amm/sdk function, explained one by one. The full written reference is doc/api-reference.md.",
+  ],
+};
+
+function useHashTab(): [Tab, (t: Tab) => void] {
   const [tab, setTab] = useState<Tab>("simple");
+  useEffect(() => {
+    const read = () => {
+      const h = window.location.hash.slice(1);
+      const t = (Object.keys(HASH) as Tab[]).find((k) => HASH[k] && HASH[k] === h);
+      setTab(t ?? "simple");
+    };
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, []);
+  const choose = (t: Tab) => {
+    setTab(t);
+    history.replaceState(null, "", HASH[t] ? `#${HASH[t]}` : window.location.pathname);
+  };
+  return [tab, choose];
+}
+
+/** In-app docs: a plain-language overview, betting from X, leverage, and a
+ *  per-function reference. The exhaustive reference lives in doc/api-reference.md. */
+export default function DocsPage() {
+  const [tab, setTab] = useHashTab();
 
   return (
     <div className="min-h-screen flex flex-col bg-bg">
@@ -21,25 +60,33 @@ export default function DocsPage() {
       <main className="px-[24px] md:px-[48px] py-[48px] max-w-[860px] mx-auto w-full">
         <div className="text-caption mb-[10px]">Docs · {BRAND.name}</div>
         <h1 className="text-[34px] md:text-[44px] tracking-[-0.03em] text-text-hi leading-[1.05]">
-          {tab === "simple" ? "How it works" : `Integrate ${BRAND.name}`}
+          {HEAD[tab][0] || `Integrate ${BRAND.name}`}
         </h1>
         <p className="mt-[16px] text-[15px] leading-[1.6] text-text-dim">
-          {tab === "simple"
-            ? `A plain-language guide to prediction markets on ${BRAND.name} — what they are, the three ways to take part, and why the design is different. ${ENGINE.credit}.`
-            : "Every on-chain instruction and every @pm-amm/sdk function, explained one by one. The full written reference is doc/api-reference.md."}
+          {HEAD[tab][1] ||
+            `A plain-language guide to prediction markets on ${BRAND.name} — what they are, the three ways to take part, and why the design is different. ${ENGINE.credit}.`}
         </p>
 
         {/* Tab bar */}
-        <div className="mt-[28px] flex gap-[4px] border-b border-line">
+        <div className="mt-[28px] flex gap-[4px] border-b border-line overflow-x-auto no-scrollbar">
           <TabButton active={tab === "simple"} onClick={() => setTab("simple")}>
             Simple
+          </TabButton>
+          <TabButton active={tab === "x"} onClick={() => setTab("x")}>
+            Bet from 𝕏
+          </TabButton>
+          <TabButton active={tab === "leverage"} onClick={() => setTab("leverage")}>
+            Leverage
           </TabButton>
           <TabButton active={tab === "detailed"} onClick={() => setTab("detailed")}>
             Detailed · per-function
           </TabButton>
         </div>
 
-        {tab === "simple" ? <SimpleTab /> : <DetailedTab />}
+        {tab === "simple" && <SimpleTab />}
+        {tab === "x" && <XBotDocs />}
+        {tab === "leverage" && <LeverageDocs />}
+        {tab === "detailed" && <DetailedTab />}
 
         <div className="mt-[40px] pt-[24px] border-t border-line flex flex-wrap gap-[18px] font-mono text-[12px] text-muted">
           <a

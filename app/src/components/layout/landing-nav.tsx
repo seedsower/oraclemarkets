@@ -10,12 +10,12 @@ export function LandingNav() {
         <Wordmark size={18} tone="light" />
       </Link>
       <nav className="flex items-center gap-[18px] md:gap-[24px] font-mono text-[12px] text-muted tracking-[0.03em]">
-        <a
-          href="/#how-it-works"
+        <Link
+          href="/docs#x-bot"
           className="hidden sm:inline hover:text-text-hi transition-all duration-[120ms]"
         >
-          How it works
-        </a>
+          Bet from 𝕏
+        </Link>
         <Link
           href="/markets"
           className="hidden sm:inline hover:text-text-hi transition-all duration-[120ms]"
