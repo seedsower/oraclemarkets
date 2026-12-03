@@ -1,397 +1,228 @@
 "use client";
 
-import { useState } from "react";
-import { errorMessage } from "@/lib/errors";
-import { useWallet } from "@solana/wallet-adapter-react";
-import { StatusBar } from "@/components/layout/status-bar";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { MetaRow } from "@/components/ui/meta-row";
-import { useMarkets, type MarketData } from "@/hooks/use-markets";
-import { useGroups, type GroupData } from "@/hooks/use-groups";
-import { useClient } from "@/lib/pm-amm-client";
-import { formatTimeRemaining } from "@pm-amm/sdk/math";
-import { PublicKey } from "@solana/web3.js";
-import { toast } from "sonner";
 import Link from "next/link";
-import { XProposals } from "@/components/x-proposals";
+import { useWallet } from "@solana/wallet-adapter-react";
+import {
+  AdminGroupRow,
+  AdminMarketRow,
+  getAdminStatus,
+  type MarketStatus,
+} from "@/components/admin/market-rows";
+import { MarketTable } from "@/components/admin/market-table";
+import { AdminNav, AdminSection, Empty, SubBlock, type NavItem } from "@/components/admin/section";
 import { BetsToResolve } from "@/components/bet/bets-to-resolve";
 import { CuratorReview } from "@/components/curator-review";
 import { CuratorRun } from "@/components/curator-run";
 import { CuratorRuns } from "@/components/curator-runs";
-import { DuskLeverageAdmin } from "@/components/dusk-leverage-admin";
 import { DebateFinder } from "@/components/debate-finder";
-import { seriesColor } from "@/components/multi-line-chart";
+import { DuskLeverageAdmin } from "@/components/dusk-leverage-admin";
+import { StatusBar } from "@/components/layout/status-bar";
+import { XProposals } from "@/components/x-proposals";
+import { useGroups, type GroupData } from "@/hooks/use-groups";
+import { useMarkets, type MarketData } from "@/hooks/use-markets";
+import { categoryAdmins } from "@/lib/categories";
+import { FEATURED_AUTHORITIES } from "@/lib/featured-list";
 
-type MarketStatus = "active" | "expired" | "resolved";
+const RANK: Record<MarketStatus, number> = { expired: 0, active: 1, resolved: 2 };
+const groupStatus = (g: GroupData): MarketStatus =>
+  g.resolved ? "resolved" : Math.floor(Date.now() / 1000) >= g.endTs ? "expired" : "active";
 
-function getAdminStatus(m: MarketData): MarketStatus {
-  if (m.resolved) return "resolved";
-  const now = Math.floor(Date.now() / 1000);
-  return now >= m.endTs ? "expired" : "active";
-}
-
-function useResolveBinary(market: MarketData) {
-  const client = useClient();
-  const { publicKey } = useWallet();
-  const [loading, setLoading] = useState<"yes" | "no" | null>(null);
-
-  const resolve = async (side: "yes" | "no") => {
-    if (!client || !publicKey) return;
-    setLoading(side);
-    try {
-      await client.send.resolveMarket(new PublicKey(market.publicKey), side);
-      toast.success(`Resolved → ${side.toUpperCase()}`);
-    } catch (err: unknown) {
-      const msg = errorMessage(err);
-      if (msg.includes("WalletSign") || msg.includes("User rejected")) {
-        toast.info("Transaction cancelled");
-        return;
-      }
-      toast.error("Resolve failed", { description: msg.slice(0, 150) });
-    } finally {
-      setLoading(null);
-    }
-  };
-
-  return { loading, resolve };
-}
-
-function AdminMarketRow({ market }: { market: MarketData }) {
-  const status = getAdminStatus(market);
-  const { loading, resolve } = useResolveBinary(market);
-
-  return (
-    <div className="border border-line p-[16px] space-y-[8px]">
-      <div className="flex items-center justify-between">
-        <div className="font-sans text-[14px] text-text-hi">{market.name}</div>
-        <Badge
-          variant={status === "resolved" ? (market.winningSide === 1 ? "yes" : "no") : "default"}
-        >
-          {status === "resolved"
-            ? `${market.winningSide === 1 ? "YES" : "NO"} WON`
-            : status.toUpperCase()}
-        </Badge>
-      </div>
-
-      <MetaRow label="ID" value={`#${market.marketId}`} />
-      <MetaRow label="YES" value={market.price.toFixed(4)} />
-      <MetaRow
-        label="Expires"
-        value={formatTimeRemaining(market.endTs)}
-        last={status !== "expired"}
-      />
-
-      {status === "expired" && (
-        <div className="grid grid-cols-2 gap-[8px] pt-[8px]">
-          <Button
-            variant="yes"
-            className="w-full"
-            onClick={() => resolve("yes")}
-            disabled={loading !== null}
-          >
-            {loading === "yes" ? "..." : "RESOLVE YES"}
-          </Button>
-          <Button
-            variant="no"
-            className="w-full"
-            onClick={() => resolve("no")}
-            disabled={loading !== null}
-          >
-            {loading === "no" ? "..." : "RESOLVE NO"}
-          </Button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function useResolveGroupAction(group: GroupData) {
-  const client = useClient();
-  const { publicKey } = useWallet();
-  const [pickedLeg, setPickedLeg] = useState<number | null>(null);
-  const [progress, setProgress] = useState<{
-    label: string;
-    i: number;
-    n: number;
-  } | null>(null);
-
-  const onAction = async (winningLeg: number | null) => {
-    if (!client || !publicKey) return;
-    try {
-      const DEFAULT = "11111111111111111111111111111111";
-      const legMarkets = group.legPubkeys.map((pk) => (pk === DEFAULT ? null : new PublicKey(pk)));
-      await client.flows.resolveGroup({
-        group: new PublicKey(group.publicKey),
-        legMarkets,
-        winningLeg,
-        onProgress: (label, i, n) => setProgress({ label, i, n }),
-      });
-      setProgress(null);
-      toast.success(
-        winningLeg === null
-          ? `Group #${group.groupId} cancelled`
-          : `Group #${group.groupId} resolved → Leg ${winningLeg}`,
-      );
-    } catch (err: unknown) {
-      setProgress(null);
-      const msg = errorMessage(err);
-      if (msg.includes("WalletSign") || msg.includes("User rejected")) {
-        toast.info("Transaction cancelled");
-        return;
-      }
-      toast.error("Group resolve failed", { description: msg.slice(0, 200) });
-    }
-  };
-
-  return { pickedLeg, setPickedLeg, progress, onAction };
-}
-
-function AdminGroupRow({ group }: { group: GroupData }) {
-  const now = Math.floor(Date.now() / 1000);
-  const isExpired = now >= group.endTs;
-  const isResolved = group.resolved;
-  const isCancelled = isResolved && group.winningLeg === null;
-  const status = isResolved ? "resolved" : isExpired ? "expired" : "active";
-  const { pickedLeg, setPickedLeg, progress, onAction } = useResolveGroupAction(group);
-
-  return (
-    <div className="border border-line p-[16px] space-y-[12px]">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-[8px] min-w-0">
-          <div className="font-sans text-[14px] text-text-hi truncate">{group.name}</div>
-          <span className="text-[10px] font-mono text-muted">{group.legCount} legs</span>
-        </div>
-        <Badge variant={status === "resolved" ? "yes" : "default"}>
-          {isCancelled
-            ? "CANCELLED"
-            : isResolved
-              ? `LEG #${group.winningLeg} WON`
-              : status.toUpperCase()}
-        </Badge>
-      </div>
-
-      <MetaRow label="ID" value={`#${group.groupId}`} />
-      <MetaRow label="Σ p_i" value={group.sumProbabilities.toFixed(3)} />
-      <MetaRow
-        label="Expires"
-        value={formatTimeRemaining(group.endTs)}
-        last={!isExpired || isResolved}
-      />
-
-      {isExpired && !isResolved && (
-        <GroupResolveControls
-          group={group}
-          pickedLeg={pickedLeg}
-          setPickedLeg={setPickedLeg}
-          progress={progress}
-          onResolve={() => pickedLeg !== null && onAction(pickedLeg)}
-          onCancel={() => onAction(null)}
-        />
-      )}
-
-      {isResolved && (
-        <Link
-          href={`/group/${group.groupId}`}
-          className="block text-[11px] text-muted hover:text-text-hi font-mono pt-[4px]"
-        >
-          View group →
-        </Link>
-      )}
-    </div>
-  );
-}
-
-interface GroupResolveControlsProps {
-  group: GroupData;
-  pickedLeg: number | null;
-  setPickedLeg: (i: number | null) => void;
-  progress: { label: string; i: number; n: number } | null;
-  onResolve: () => void;
-  onCancel: () => void;
-}
-
-function GroupResolveControls({
-  group,
-  pickedLeg,
-  setPickedLeg,
-  progress,
-  onResolve,
-  onCancel,
-}: GroupResolveControlsProps) {
-  return (
-    <div className="space-y-[8px] pt-[8px] border-t border-line">
-      <p className="text-[10px] font-mono text-muted uppercase tracking-[0.05em]">
-        Pick the winning leg
-      </p>
-      <div className="grid grid-cols-2 gap-[6px]">
-        {group.legs.map((m, i) => (
-          <button
-            key={i}
-            onClick={() => setPickedLeg(i)}
-            disabled={progress !== null}
-            className={[
-              "flex items-center gap-[6px] px-[8px] py-[6px] rounded-sm border text-left",
-              "font-mono text-[11px] transition-all duration-[120ms]",
-              pickedLeg === i
-                ? "border-line-2 bg-surface text-text-hi"
-                : "border-line text-muted hover:text-text-hi",
-              progress !== null ? "opacity-50 cursor-not-allowed" : "cursor-pointer",
-            ].join(" ")}
-          >
-            <span
-              className="inline-block w-[8px] h-[8px] rounded-full flex-shrink-0"
-              style={{ background: seriesColor(i) }}
-            />
-            <span className="truncate">{m?.name ?? `Leg ${i}`}</span>
-          </button>
-        ))}
-      </div>
-
-      {progress && (
-        <div className="space-y-[4px]">
-          <p className="text-[10px] font-mono text-muted">
-            {progress.label} ({progress.i}/{progress.n})
-          </p>
-          <div className="w-full h-[2px] bg-line">
-            <div
-              className="h-full bg-yes transition-all duration-[300ms]"
-              style={{ width: `${(progress.i / progress.n) * 100}%` }}
-            />
-          </div>
-        </div>
-      )}
-
-      <div className="grid grid-cols-2 gap-[8px] pt-[4px]">
-        <Button
-          variant="yes"
-          className="w-full"
-          disabled={pickedLeg === null || progress !== null}
-          onClick={onResolve}
-        >
-          Resolve
-        </Button>
-        <Button variant="no" className="w-full" disabled={progress !== null} onClick={onCancel}>
-          Cancel group
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-export default function AdminPage() {
-  const { publicKey } = useWallet();
+/** The connected wallet's own markets and groups, split by what they need. */
+function useOwned(me: string | undefined) {
   const { data: markets, isLoading } = useMarkets();
   const { data: groups } = useGroups(markets);
-
-  // Standalone markets owned by me (exclude attached legs — those resolve via
-  // the group cascade, not the binary RESOLVE YES/NO buttons).
-  const standalone = markets?.filter(
-    (m) => m.authority === publicKey?.toBase58() && m.group === "",
-  );
-  const sortedMarkets = standalone?.sort((a, b) => {
-    const order: Record<MarketStatus, number> = {
-      expired: 0,
-      active: 1,
-      resolved: 2,
-    };
-    return order[getAdminStatus(a)] - order[getAdminStatus(b)];
+  // Attached legs resolve through their group, not the binary buttons.
+  const mine = (markets ?? [])
+    .filter((m) => m.authority === me && m.group === "")
+    .sort((a, b) => RANK[getAdminStatus(a)] - RANK[getAdminStatus(b)] || a.endTs - b.endTs);
+  const myGroups = (groups ?? [])
+    .filter((g) => g.authority === me)
+    .sort((a, b) => RANK[groupStatus(a)] - RANK[groupStatus(b)] || a.endTs - b.endTs);
+  const by = (s: MarketStatus) => ({
+    markets: mine.filter((m) => getAdminStatus(m) === s),
+    groups: myGroups.filter((g) => groupStatus(g) === s),
   });
+  return { isLoading, expired: by("expired"), active: by("active"), resolved: by("resolved") };
+}
 
-  const ownedGroups = groups
-    ?.filter((g) => g.authority === publicKey?.toBase58())
-    .sort((a, b) => {
-      // expired+unresolved first, then active, then resolved
-      const rank = (g: GroupData) => {
-        const now = Math.floor(Date.now() / 1000);
-        if (g.resolved) return 2;
-        if (now >= g.endTs) return 0;
-        return 1;
-      };
-      return rank(a) - rank(b);
-    });
+type Slice = { markets: MarketData[]; groups: GroupData[] };
+const size = (s: Slice) => s.markets.length + s.groups.length;
 
+function Rows({ slice }: { slice: Slice }) {
+  return (
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-[10px]">
+      {slice.groups.map((g) => (
+        <AdminGroupRow key={g.publicKey} group={g} />
+      ))}
+      {slice.markets.map((m) => (
+        <AdminMarketRow key={m.publicKey} market={m} />
+      ))}
+    </div>
+  );
+}
+
+/** Admin: what needs you first, then your markets, the curator, leverage and X. */
+export default function AdminPage() {
+  const { publicKey } = useWallet();
+  const me = publicKey?.toBase58();
+  const owned = useOwned(me);
+  const finder = !!me && categoryAdmins(FEATURED_AUTHORITIES).has(me);
+  const due = size(owned.expired);
+  const nav: NavItem[] = [
+    { id: "todo", label: "To do", count: due },
+    { id: "markets", label: "Your markets" },
+    { id: "curator", label: "Curator" },
+    { id: "leverage", label: "Leverage" },
+    { id: "x", label: "From X" },
+  ];
   return (
     <>
       <StatusBar />
-      <main className="flex-1 max-w-lg mx-auto w-full px-[48px] py-[32px]">
-        <Link
-          href="/markets"
-          className="text-[12px] text-muted hover:text-text-hi transition-all duration-[120ms] mb-[16px] block font-mono tracking-[0.03em]"
-        >
-          ← BACK
-        </Link>
-
-        {!publicKey && (
-          <p className="text-[12px] text-muted font-mono">Connect wallet to view your markets.</p>
-        )}
-
-        {isLoading && <p className="text-[12px] text-muted font-mono">Loading…</p>}
-
-        {publicKey && (
-          <>
-            <div className="text-caption mb-[12px]">ADMIN — GROUP MARKETS</div>
-            {(!ownedGroups || ownedGroups.length === 0) && (
-              <p className="text-[12px] text-muted font-mono mb-[24px]">
-                No groups owned by this wallet.
-              </p>
-            )}
-            <div className="space-y-[12px] mb-[24px]">
-              {ownedGroups?.map((g) => (
-                <AdminGroupRow key={g.publicKey} group={g} />
-              ))}
-            </div>
-
-            <div className="text-caption mb-[12px]">ADMIN — BINARY MARKETS (STANDALONE)</div>
-            {(!sortedMarkets || sortedMarkets.length === 0) && (
-              <p className="text-[12px] text-muted font-mono">
-                No standalone markets owned by this wallet.
-              </p>
-            )}
-            <div className="space-y-[12px]">
-              {sortedMarkets?.map((m) => (
-                <AdminMarketRow key={m.publicKey} market={m} />
-              ))}
-            </div>
-          </>
-        )}
-
-        <DebateFinder />
-
-        <div className="text-caption mt-[32px] mb-[12px]">BETS TO RESOLVE</div>
-        <BetsToResolve />
-
-        <div className="text-caption mt-[32px] mb-[12px]">CURATOR</div>
-        <p className="text-[11px] text-muted font-mono mb-[12px]">
-          Opens markets from oraclemarkets.io&apos;s top questions per category every 3 days (14:00
-          UTC). Admin wallets can start a run now.
-        </p>
-        <CuratorRun />
-        <div className="text-caption mt-[20px] mb-[8px]">RECENT CURATOR RUNS</div>
-        <CuratorRuns />
-
-        <div className="text-caption mt-[32px] mb-[12px]">LEVERAGE (OMNIPAIR DUSK, DEVNET)</div>
-        <p className="text-[11px] text-muted font-mono mb-[12px]">
-          Opens a Dusk YES/USDC or NO/USDC market for an outcome token: the operator key creates it,
-          the curator wallet buys the outcome half on pm-AMM and seeds it. Experimental, unaudited
-          third-party protocol; positions must be wound down before expiry.
-        </p>
-        <DuskLeverageAdmin />
-
-        <div className="text-caption mt-[32px] mb-[12px]">CURATED MARKETS TO REVIEW</div>
-        <p className="text-[11px] text-muted font-mono mb-[12px]">
-          Markets opened from oraclemarkets.io questions that the partner resolved, voided or
-          stopped listing. Check the source, then resolve with the curator wallet.
-        </p>
-        <CuratorReview />
-
-        <div className="text-caption mt-[32px] mb-[12px]">PROPOSALS FROM X</div>
-        <p className="text-[11px] text-muted font-mono mb-[12px]">
-          Market ideas from people who mentioned the bot. Creating one is your call. When you list
-          it, tag the proposer.
-        </p>
-        <XProposals />
+      <main className="flex-1 w-full max-w-[1180px] mx-auto px-[16px] md:px-[32px] py-[28px]">
+        <Header me={me} />
+        <div className="mt-[24px] grid grid-cols-1 lg:grid-cols-[180px_minmax(0,1fr)] gap-[20px] lg:gap-[32px] items-start">
+          <AdminNav items={nav} />
+          <div className="flex flex-col gap-[20px] min-w-0">
+            <TodoSection due={owned.expired} />
+            <MarketsSection owned={owned} signedIn={!!me} />
+            <CuratorSection />
+            <AdminSection
+              id="leverage"
+              title="Leverage"
+              description="Omnipair Dusk on devnet: an experimental, unaudited third-party protocol. Enabling a side makes the keeper create the leverage pool with the operator key and seed it from the curator wallet. Positions must be wound down before expiry."
+            >
+              <DuskLeverageAdmin />
+            </AdminSection>
+            <XSection finder={finder} />
+          </div>
+        </div>
       </main>
     </>
+  );
+}
+
+function Header({ me }: { me: string | undefined }) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-[12px]">
+      <div>
+        <Link href="/markets" className="text-[13px] text-muted hover:text-text-hi">
+          ← Markets
+        </Link>
+        <h1 className="mt-[6px] text-[28px] md:text-[32px] tracking-[-0.02em] text-text-hi">
+          Admin
+        </h1>
+      </div>
+      <p className="text-[13px] text-muted">
+        {me ? (
+          <>
+            Signed in as{" "}
+            <span className="font-mono text-text-dim">
+              {me.slice(0, 4)}…{me.slice(-4)}
+            </span>
+          </>
+        ) : (
+          "Connect a wallet to see what it can manage."
+        )}
+      </p>
+    </div>
+  );
+}
+
+function TodoSection({ due }: { due: Slice }) {
+  return (
+    <AdminSection
+      id="todo"
+      title="To do"
+      description="Results waiting on you. Bets come first, then curated markets the partner closed, then your own markets past their end date."
+      count={size(due)}
+    >
+      <SubBlock title="Bets to resolve">
+        <BetsToResolve />
+      </SubBlock>
+      <SubBlock title="Curated markets to review" hint="resolve with the curator wallet">
+        <CuratorReview />
+      </SubBlock>
+      <SubBlock title="Your markets past their end date">
+        {size(due) ? <Rows slice={due} /> : <Empty>Nothing waiting for a result.</Empty>}
+      </SubBlock>
+    </AdminSection>
+  );
+}
+
+function MarketsSection(p: { owned: ReturnType<typeof useOwned>; signedIn: boolean }) {
+  const { active, resolved, isLoading } = p.owned;
+  return (
+    <AdminSection
+      id="markets"
+      title="Your markets"
+      description="Markets and groups this wallet created, soonest to close first. Group legs resolve through their group."
+    >
+      {!p.signedIn ? (
+        <Empty>Connect a wallet to see its markets.</Empty>
+      ) : isLoading ? (
+        <Empty>Loading…</Empty>
+      ) : (
+        <>
+          <SubBlock title={`Open · ${size(active)}`}>
+            {size(active) ? (
+              <MarketTable markets={active.markets} groups={active.groups} />
+            ) : (
+              <Empty>No open markets.</Empty>
+            )}
+          </SubBlock>
+          {size(resolved) > 0 && (
+            <SubBlock title={`Resolved · ${size(resolved)}`}>
+              <details>
+                <summary className="cursor-pointer text-[13px] text-text-dim hover:text-text-hi mb-[10px]">
+                  Show resolved markets
+                </summary>
+                <MarketTable markets={resolved.markets} groups={resolved.groups} resolved />
+              </details>
+            </SubBlock>
+          )}
+        </>
+      )}
+    </AdminSection>
+  );
+}
+
+function CuratorSection() {
+  return (
+    <AdminSection
+      id="curator"
+      title="Curator"
+      description="Opens markets from oraclemarkets.io's top questions per category every 3 days at 14:00 UTC. Admin wallets can start a run now or preview one."
+    >
+      <SubBlock title="Run">
+        <CuratorRun />
+      </SubBlock>
+      <SubBlock title="Recent runs">
+        <CuratorRuns />
+      </SubBlock>
+    </AdminSection>
+  );
+}
+
+function XSection({ finder }: { finder: boolean }) {
+  return (
+    <AdminSection
+      id="x"
+      title="From X"
+      description="Market ideas from people who mention the bot, and arguments that would make good bets."
+    >
+      <SubBlock title="Proposals" hint="tag the proposer when you list one">
+        <XProposals />
+      </SubBlock>
+      {finder && (
+        <SubBlock title="Debate finder" hint="refreshed every few hours">
+          <p className="text-[13px] leading-[1.55] text-text-dim mb-[12px]">
+            &quot;Reply on X&quot; opens a reply from your own account with the bet already written.
+            Post it and the bot opens the market. Replied or skipped posts are hidden in this
+            browser.
+          </p>
+          <DebateFinder />
+        </SubBlock>
+      )}
+    </AdminSection>
   );
 }

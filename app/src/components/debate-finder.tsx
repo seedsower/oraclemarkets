@@ -123,12 +123,6 @@ export function DebateFinder() {
   const items = (data?.items ?? []).filter((c) => !hidden.has(c.id));
   return (
     <section>
-      <div className="text-caption mt-[32px] mb-[8px]">DEBATE FINDER</div>
-      <p className="text-[11px] text-muted font-mono mb-[12px]">
-        Arguments on X that would make good bets, refreshed every few hours. &quot;Reply on X&quot;
-        opens a reply from your own account with the bet already written. Post it, and the bot opens
-        the market. Replied or skipped posts are hidden in this browser.
-      </p>
       {!items.length ? (
         <p className="text-[12px] text-muted font-mono">
           Nothing new right now. Check back in a few hours.
