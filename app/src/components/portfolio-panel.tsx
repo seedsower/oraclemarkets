@@ -2,15 +2,14 @@
 
 import { useState } from "react";
 import { errorMessage } from "@/lib/errors";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useConnection, useWallet } from "@solana/wallet-adapter-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useWallet } from "@solana/wallet-adapter-react";
 import { PublicKey } from "@solana/web3.js";
-import { getAssociatedTokenAddress, getAccount } from "@solana/spl-token";
 import { Figure } from "@/components/ui/figure";
 import { Button } from "@/components/ui/button";
 import { useMarkets, type MarketData } from "@/hooks/use-markets";
-import { useUserTokens } from "@/hooks/use-user-tokens";
-import { useLpPosition } from "@/hooks/use-lp-position";
+import type { LpPositionData } from "@/hooks/use-lp-position";
+import { usePortfolio } from "@/hooks/use-portfolio";
 import { useClient } from "@/lib/pm-amm-client";
 import { formatUsdc, formatAmount, lpPositionPnl } from "@pm-amm/sdk/math";
 import { deriveYesMint, deriveNoMint } from "@pm-amm/sdk";
@@ -19,38 +18,28 @@ import { PROGRAM_ID, USDC_MINT, solscanTxUrl } from "@/lib/constants";
 import { toast } from "sonner";
 import Link from "next/link";
 
-function useUsdcBalance() {
-  const { connection } = useConnection();
-  const { publicKey } = useWallet();
-
-  return useQuery<number>({
-    queryKey: ["usdc-balance", publicKey?.toBase58()],
-    queryFn: async () => {
-      if (!publicKey) return 0;
-      try {
-        const ata = await getAssociatedTokenAddress(USDC_MINT, publicKey);
-        const acc = await getAccount(connection, ata);
-        return Number(acc.amount);
-      } catch {
-        return 0;
-      }
-    },
-    enabled: !!publicKey,
-    refetchInterval: 10_000,
-  });
+/** YES/NO balances for one market, from the portfolio's single balance map. */
+function sides(market: MarketData, balances: Map<string, number>) {
+  const pda = new PublicKey(market.publicKey);
+  return {
+    yes: balances.get(deriveYesMint(PROGRAM_ID, pda).toBase58()) ?? 0,
+    no: balances.get(deriveNoMint(PROGRAM_ID, pda).toBase58()) ?? 0,
+  };
 }
 
-function TradePosition({ market }: { market: MarketData }) {
-  const marketPda = new PublicKey(market.publicKey);
-  const yesMint = deriveYesMint(PROGRAM_ID, marketPda).toBase58();
-  const noMint = deriveNoMint(PROGRAM_ID, marketPda).toBase58();
-  const { data: tokens } = useUserTokens(yesMint, noMint, market.collateralMint);
+function TradePosition({
+  market,
+  tokens,
+}: {
+  market: MarketData;
+  tokens: { yes: number; no: number };
+}) {
   const tok = useTokenInfo(market.collateralMint);
   const decimals = tok.data?.decimals ?? 6;
   const symbol = tok.data?.symbol ?? "USDC";
 
-  const yesAmt = tokens?.yes ?? 0;
-  const noAmt = tokens?.no ?? 0;
+  const yesAmt = tokens.yes;
+  const noAmt = tokens.no;
   if (yesAmt === 0 && noAmt === 0) return null;
 
   const estValue = market.resolved
@@ -80,12 +69,12 @@ function TradePosition({ market }: { market: MarketData }) {
   );
 }
 
-function LpPositionRow({ market }: { market: MarketData }) {
-  const { data: lp } = useLpPosition(market.publicKey);
-  const marketPdaLp = new PublicKey(market.publicKey);
-  const yMint = deriveYesMint(PROGRAM_ID, marketPdaLp).toBase58();
-  const nMint = deriveNoMint(PROGRAM_ID, marketPdaLp).toBase58();
-  const { data: lpTokens } = useUserTokens(yMint, nMint, market.collateralMint);
+function LpPositionRow(p: {
+  market: MarketData;
+  lp: LpPositionData | undefined;
+  lpTokens: { yes: number; no: number };
+}) {
+  const { market, lp, lpTokens } = p;
   const tok = useTokenInfo(market.collateralMint);
   const decimals = tok.data?.decimals ?? 6;
   const symbol = tok.data?.symbol ?? "USDC";
@@ -101,8 +90,8 @@ function LpPositionRow({ market }: { market: MarketData }) {
     market.cumNoPerShare,
     lp.yesCheckpoint,
     lp.noCheckpoint,
-    lpTokens?.yes ?? 0,
-    lpTokens?.no ?? 0,
+    lpTokens.yes,
+    lpTokens.no,
     market.reserveYes,
     market.reserveNo,
   );
@@ -185,10 +174,63 @@ function ResolvableMarket({ market }: { market: MarketData }) {
   );
 }
 
+const Heading = ({
+  children,
+  tone = "text-muted",
+}: {
+  children: React.ReactNode;
+  tone?: string;
+}) => (
+  <div className={`text-[10px] ${tone} uppercase tracking-[0.08em] mt-[16px] mb-[6px]`}>
+    {children}
+  </div>
+);
+
+function Holdings({ markets }: { markets: MarketData[] | undefined }) {
+  const { data, isError, isPending } = usePortfolio(markets);
+  if (!data) {
+    const msg = isPending ? "Loading…" : isError ? "Couldn't reach Solana. Retrying…" : "";
+    return <p className="text-[11px] text-muted py-[8px]">{msg}</p>;
+  }
+  const list = markets ?? [];
+  const bets = list
+    .map((m) => ({ m, t: sides(m, data.balances) }))
+    .filter(({ t }) => t.yes > 0 || t.no > 0);
+  const lps = list.filter((m) => (data.lp.get(m.publicKey)?.shares ?? 0) > 0);
+  return (
+    <>
+      <Figure
+        label="USDC"
+        value={formatUsdc(data.balances.get(USDC_MINT.toBase58()) ?? 0)}
+        size="data"
+        color="default"
+      />
+      <Heading>BETS</Heading>
+      {bets.length ? (
+        bets.map(({ m, t }) => <TradePosition key={m.publicKey} market={m} tokens={t} />)
+      ) : (
+        <p className="text-[11px] text-muted py-[8px]">No bets yet.</p>
+      )}
+      <Heading>LP POSITIONS</Heading>
+      {lps.length ? (
+        lps.map((m) => (
+          <LpPositionRow
+            key={m.publicKey}
+            market={m}
+            lp={data.lp.get(m.publicKey)}
+            lpTokens={sides(m, data.balances)}
+          />
+        ))
+      ) : (
+        <p className="text-[11px] text-muted py-[8px]">No LP positions.</p>
+      )}
+    </>
+  );
+}
+
 export function PortfolioPanel() {
   const { publicKey } = useWallet();
   const { data: markets } = useMarkets();
-  const { data: usdcBalance } = useUsdcBalance();
 
   if (!publicKey) {
     return (
@@ -208,40 +250,15 @@ export function PortfolioPanel() {
       <div className="text-[10px] text-muted uppercase tracking-[0.08em] pb-[8px] border-b border-line mb-[10px]">
         PORTFOLIO
       </div>
-
-      <Figure label="USDC" value={formatUsdc(usdcBalance ?? 0)} size="data" color="default" />
-
-      {/* Resolve actions */}
       {resolvable.length > 0 && (
         <>
-          <div className="text-[10px] text-no uppercase tracking-[0.08em] mt-[16px] mb-[6px]">
-            NEEDS RESOLUTION ({resolvable.length})
-          </div>
+          <Heading tone="text-no">NEEDS RESOLUTION ({resolvable.length})</Heading>
           {resolvable.map((m) => (
             <ResolvableMarket key={m.publicKey} market={m} />
           ))}
         </>
       )}
-
-      {/* Trade positions */}
-      <div className="text-[10px] text-muted uppercase tracking-[0.08em] mt-[16px] mb-[6px]">
-        BETS
-      </div>
-      {markets && markets.length > 0 ? (
-        markets.map((m) => <TradePosition key={m.publicKey} market={m} />)
-      ) : (
-        <p className="text-[11px] text-muted py-[8px]">No markets.</p>
-      )}
-
-      {/* LP positions */}
-      <div className="text-[10px] text-muted uppercase tracking-[0.08em] mt-[16px] mb-[6px]">
-        LP POSITIONS
-      </div>
-      {markets && markets.length > 0 ? (
-        markets.map((m) => <LpPositionRow key={m.publicKey} market={m} />)
-      ) : (
-        <p className="text-[11px] text-muted py-[8px]">No LP positions.</p>
-      )}
+      <Holdings markets={markets} />
     </aside>
   );
 }

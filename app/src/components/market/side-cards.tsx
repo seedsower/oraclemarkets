@@ -33,6 +33,7 @@ function useClaim(win: number) {
     try {
       const sig = await client.send.claimWinnings(new PublicKey(m.publicKey));
       await qc.invalidateQueries({ queryKey: ["user-tokens"] });
+      await qc.invalidateQueries({ queryKey: ["portfolio"] });
       toast.success(win > 0 ? `Claimed ${usd(win / U)}` : "Cleared your losing shares", {
         action: {
           label: "Solscan ↗",

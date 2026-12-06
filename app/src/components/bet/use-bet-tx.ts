@@ -34,6 +34,7 @@ export function useBetTx() {
         queryClient.invalidateQueries({ queryKey: ["bet_vaults"] }),
         queryClient.invalidateQueries({ queryKey: ["bet-position"] }),
         queryClient.invalidateQueries({ queryKey: ["user-tokens"] }),
+        queryClient.invalidateQueries({ queryKey: ["portfolio"] }),
       ]);
     } catch (e) {
       toast.error(`${label} failed`, { description: reason(e) });

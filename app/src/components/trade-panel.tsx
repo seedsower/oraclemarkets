@@ -111,7 +111,11 @@ export function TradePanel({
 
       // Refetch so the post-trade price shows now. Chart points come from the
       // keeper only — browsers never write price history.
-      await queryClient.invalidateQueries({ queryKey: ["markets"] });
+      await Promise.all(
+        [["markets"], ["user-tokens"], ["portfolio"]].map((k) =>
+          queryClient.invalidateQueries({ queryKey: k }),
+        ),
+      );
 
       const desc =
         mode === "buy"

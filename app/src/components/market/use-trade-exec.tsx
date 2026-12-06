@@ -90,6 +90,7 @@ export function useTradeExec() {
           ["market-detail"],
           ["markets"],
           ["user-tokens"],
+          ["portfolio"],
           ["position-value"],
           ["market-activity"],
         ].map((k) => qc.invalidateQueries({ queryKey: k })),

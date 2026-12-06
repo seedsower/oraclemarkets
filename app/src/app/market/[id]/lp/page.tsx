@@ -111,6 +111,7 @@ export default function LpPage({ params }: { params: Promise<{ id: string }> }) 
       });
       setDepositAmt("");
       queryClient.invalidateQueries({ queryKey: ["lp-position"] });
+      queryClient.invalidateQueries({ queryKey: ["portfolio"] });
       queryClient.invalidateQueries({ queryKey: ["markets"] });
     } catch (err: unknown) {
       const msg = errorMessage(err);
@@ -137,6 +138,7 @@ export default function LpPage({ params }: { params: Promise<{ id: string }> }) 
         action: { label: "Solscan ↗", onClick: () => window.open(solscanTxUrl(tx), "_blank") },
       });
       queryClient.invalidateQueries({ queryKey: ["lp-position"] });
+      queryClient.invalidateQueries({ queryKey: ["portfolio"] });
       queryClient.invalidateQueries({ queryKey: ["markets"] });
     } catch (err: unknown) {
       const msg = errorMessage(err);
