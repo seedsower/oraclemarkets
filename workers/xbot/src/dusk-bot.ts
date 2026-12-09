@@ -115,7 +115,7 @@ export async function makeDuskBot(cfg: DuskBotConfig, money: MoneyCtx): Promise<
       connection,
       link,
       omProgramId: money.custody.client.programId,
-      usdcMint: money.custody.mint,
+      usdcMint: money.custody.cfg.duskMint,
       maxLeverage: cfg.limits.maxLeverage,
     }),
   };
@@ -187,13 +187,16 @@ export async function closeOne(
     p.kind === "leverage"
       ? await buildCloseLeverage(c, kp.publicKey, seed, bot)
       : await buildRepayAndWithdraw(c, kp.publicKey, seed, bot);
-  const before = await b.money.custody.usdc(kp.publicKey);
+  const before = await b.money.custody.usdc(kp.publicKey, b.money.custody.cfg.duskMint);
   const sig = await b.money.custody.send(
     [ComputeBudgetProgram.setComputeUnitLimit({ units: 1_000_000 }), ...ixs],
     kp,
   );
   await forget(b, kp.publicKey.toBase58(), p.position);
-  return { sig, usdc: (await b.money.custody.usdc(kp.publicKey)) - before };
+  return {
+    sig,
+    usdc: (await b.money.custody.usdc(kp.publicKey, b.money.custody.cfg.duskMint)) - before,
+  };
 }
 
 const FORCE = "dusk:force-close";

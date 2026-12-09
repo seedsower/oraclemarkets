@@ -116,7 +116,7 @@ async function openLong(b: DuskBot, m: Mention, kp: Keypair, cmd: Long): Promise
     return `This market is closing only since ${day(dl.windingDown)}: no new leverage. "close" and "health" still work.`;
   const refusal = checkLong(cmd, b.cfg.limits, await marginToday(b, m.authorId));
   if (refusal) return refusal;
-  const cash = await b.money.custody.usdc(kp.publicKey);
+  const cash = await b.money.custody.usdc(kp.publicKey, b.money.custody.cfg.duskMint);
   if (cash < cmd.usd) return `Your balance is ${money(cash)}.`;
   const { q, sig, position } = await quoteAndOpen(b, kp, link, cmd);
   const rec: BotPosition = {
@@ -162,7 +162,7 @@ async function closeCmd(
     );
   }
   if (mine.length > 3) lines.push(`${mine.length - 3} more: say "close" again.`);
-  const cash = await b.money.custody.usdc(kp.publicKey);
+  const cash = await b.money.custody.usdc(kp.publicKey, b.money.custody.cfg.duskMint);
   return [...lines, `Balance ${money(cash)}.`].join("\n");
 }
 

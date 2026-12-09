@@ -55,7 +55,7 @@ function betsConfig(e: NodeJS.ProcessEnv): BetsConfig | null {
     resolver: new PublicKey(e.XBOT_BET_RESOLVER),
     rpcUrl: e.XBOT_RPC_URL || "https://api.devnet.solana.com",
     programId: new PublicKey(e.PROGRAM_ID || "97ySR6vWkxCC1oPbB2ytRSmKos4mExanuTu2e9VmoXcX"),
-    collateralMint: new PublicKey(e.USDC_MINT || "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ"),
+    collateralMint: new PublicKey(e.USDC_MINT || OWN_TEST_USDC),
     // Default staking window; a bet can override it with "in 30m" / "in 2h".
     stakeWindowSecs: num("XBOT_BET_STAKE_HOURS", 1) * 3600,
     minTotalUsdc: num("XBOT_BET_MIN_TOTAL_USDC", 2),
@@ -79,6 +79,10 @@ function claudeConfig(e: NodeJS.ProcessEnv): ClaudeConfig | null {
 }
 
 const MAINNET_USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+/** Upstream devnet test USDC: older markets, bets and the Dusk pools use it. */
+const LEGACY_TEST_USDC = "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ";
+/** Our own devnet test USDC (since 2026-12-09; the site's faucet mints it). */
+const OWN_TEST_USDC = "FjaWCSevab6w7KqZqg8fd7NVc9zED5BusXvCp7x3xv1Q";
 
 /**
  * Trading from X with custodial wallets (custody.ts). Off unless
@@ -98,6 +102,11 @@ function custodyConfig(e: NodeJS.ProcessEnv, bets: BetsConfig | null): CustodyCo
     // Devnet markets are thin (~$20 liquidity): $2 already moves the price ~7%.
     maxImpactBps: Math.floor(num("XBOT_MAX_IMPACT_BPS", 1500)),
     slippageBps: Math.floor(num("XBOT_SLIPPAGE_BPS", 200)),
+    legacyMint:
+      e.XBOT_LEGACY_USDC_MINT === "none"
+        ? null
+        : new PublicKey(e.XBOT_LEGACY_USDC_MINT || LEGACY_TEST_USDC),
+    duskMint: new PublicKey(e.XBOT_DUSK_USDC_MINT || LEGACY_TEST_USDC),
   };
 }
 

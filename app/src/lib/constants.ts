@@ -17,14 +17,15 @@ export const USDC_MINT = new PublicKey(
 );
 
 /**
- * The upstream devnet mock USDC. Markets created before 2026-12-09 trade in it,
- * and X wallets and Dusk leverage pools still use it. We can't mint it.
+ * The upstream devnet mock USDC. Markets created before 2026-12-09 trade in it
+ * and the Dusk leverage pools still use it; X wallets keep their balance of it
+ * next to the new one. We can't mint it.
  */
 export const LEGACY_USDC_MINT = "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ";
 
-/** Collateral of X wallets and Dusk pools (still the legacy mint until they migrate). */
-export const XWALLET_USDC_MINT = new PublicKey(
-  process.env.NEXT_PUBLIC_XWALLET_USDC_MINT || LEGACY_USDC_MINT,
+/** Collateral of the Dusk leverage pools (still the legacy mint). */
+export const DUSK_USDC_MINT = new PublicKey(
+  process.env.NEXT_PUBLIC_DUSK_USDC_MINT || LEGACY_USDC_MINT,
 );
 
 const USD_MINTS = new Set([USDC_MINT.toBase58(), LEGACY_USDC_MINT, MAINNET_USDC_MINT]);

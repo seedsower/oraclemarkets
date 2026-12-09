@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useConnection } from "@solana/wallet-adapter-react";
 import { PublicKey, type AccountInfo } from "@solana/web3.js";
-import { TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync } from "@solana/spl-token";
+import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import {
   betPhase,
   deriveNoMint,
@@ -11,7 +11,7 @@ import {
   type BetPositionAccount,
   type BetVaultView,
 } from "@pm-amm/sdk";
-import { PROGRAM_ID, XWALLET_USDC_MINT } from "@/lib/constants";
+import { LEGACY_USDC_MINT, PROGRAM_ID, USDC_MINT } from "@/lib/constants";
 import { useMarkets, type MarketData } from "@/hooks/use-markets";
 import { useBetVaults } from "@/hooks/use-bet-vaults";
 import { getClient } from "@/lib/pm-amm-client";
@@ -49,8 +49,6 @@ export function useXHoldings(wallet: string | null | undefined) {
     refetchInterval: 30_000,
     queryFn: async () => {
       const owner = new PublicKey(wallet!);
-      const usdcAta = getAssociatedTokenAddressSync(XWALLET_USDC_MINT, owner);
-      const usdc = await connection.getTokenAccountBalance(usdcAta).catch(() => null);
       const accounts = await connection.getParsedTokenAccountsByOwner(owner, {
         programId: TOKEN_PROGRAM_ID,
       });
@@ -71,7 +69,10 @@ export function useXHoldings(wallet: string | null | undefined) {
         if (no) holdings.push({ market: m, side: "NO", amount: no, value: no * (1 - m.price) });
       }
       holdings.sort((a, b) => b.value - a.value);
-      return { usdc: usdc?.value.uiAmount ?? 0, holdings };
+      // X wallets hold the current test USDC, plus the previous one (Dusk leverage, older markets).
+      const usdc = amounts.get(USDC_MINT.toBase58()) ?? 0;
+      const legacyUsdc = amounts.get(LEGACY_USDC_MINT) ?? 0;
+      return { usdc, legacyUsdc, holdings };
     },
   });
 }

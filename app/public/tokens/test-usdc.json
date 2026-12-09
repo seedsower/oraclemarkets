@@ -1,0 +1,6 @@
+{
+  "name": "Test USDC (Oracle Markets)",
+  "symbol": "USDC",
+  "description": "Devnet test USDC for Oracle Markets prediction markets. No real value. Free from the faucet at oraclemarkets.app.",
+  "image": "https://oraclemarkets.app/tokens/usdc.png"
+}

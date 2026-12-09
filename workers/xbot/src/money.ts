@@ -105,8 +105,14 @@ export async function walletFor(
   };
 }
 
-/** Per-trade and per-day limits, and enough cash. */
-async function checkSpend(ctx: MoneyCtx, userId: string, kp: Keypair, usd: number): Promise<void> {
+/** Per-trade and per-day limits, and enough cash (in `mint`: the market's collateral). */
+async function checkSpend(
+  ctx: MoneyCtx,
+  userId: string,
+  kp: Keypair,
+  usd: number,
+  mint: PublicKey = ctx.custody.mint,
+): Promise<void> {
   const c = ctx.custody.cfg;
   if (usd > c.maxTradeUsdc)
     throw new TradeRefused(`Max ${money(c.maxTradeUsdc)} per trade on devnet.`);
@@ -116,8 +122,14 @@ async function checkSpend(ctx: MoneyCtx, userId: string, kp: Keypair, usd: numbe
       `Daily limit is ${money(c.dailyUsdc)}; you have ${money(Math.max(0, c.dailyUsdc - spent))} left today.`,
     );
   }
-  const cash = await ctx.custody.usdc(kp.publicKey);
-  if (cash < usd) throw new TradeRefused(`Your balance is ${money(cash)}.`);
+  const cash = await ctx.custody.usdc(kp.publicKey, mint);
+  if (cash >= usd) return;
+  const old = !mint.equals(ctx.custody.mint);
+  throw new TradeRefused(
+    old
+      ? `This is an older market in the previous test USDC; you have ${money(cash)} of it.`
+      : `Your balance is ${money(cash)}.`,
+  );
 }
 
 async function trade(ctx: MoneyCtx, m: Mention, kp: Keypair, cmd: Trade): Promise<string> {
@@ -141,11 +153,12 @@ async function betTrade(
   now: number,
 ) {
   if (!b.launched && now < b.commitEndTs && cmd.action !== "sell") {
-    await checkSpend(ctx, m.authorId, kp, cmd.usd!);
-    const sig = await ctx.custody.stake(kp, new PublicKey(b.publicKey), cmd.side, cmd.usd!);
+    const mint = ctx.custody.mintOf(b.collateralMint);
+    await checkSpend(ctx, m.authorId, kp, cmd.usd!, mint);
+    const sig = await ctx.custody.stake(kp, new PublicKey(b.publicKey), cmd.side, cmd.usd!, mint);
     await ctx.store.addUsd("spend", m.authorId, cmd.usd!);
     await ctx.store.trackOpen(m.authorId, `b:${b.publicKey}`, m.id);
-    const cash = await ctx.custody.usdc(kp.publicKey);
+    const cash = await ctx.custody.usdc(kp.publicKey, mint);
     return `Staked ${money(cmd.usd!)} on ${cmd.side.toUpperCase()}. Balance ${money(cash)}.\n${txUrl(sig)}`;
   }
   const { markets } = await ctx.store.snapshot();
@@ -166,15 +179,16 @@ async function marketTrade(
   const market = new PublicKey(mk.publicKey);
   const link = `${ctx.siteUrl}/market/${mk.marketId}`;
   const side = cmd.side.toUpperCase();
-  if (mk.collateralMint && mk.collateralMint !== ctx.custody.mint.toBase58()) {
-    return `This market trades in a different test USDC than X wallets hold, so it can't be traded from X yet. Trade it on the site:\n${link}`;
+  const mint = ctx.custody.mintOf(mk.collateralMint);
+  if (!ctx.custody.holds(mint)) {
+    return `This market isn't in test USDC, so it can't be traded from X. Trade it on the site:\n${link}`;
   }
   if (cmd.action === "sell") return sell(ctx, m, kp, cmd, mk);
-  await checkSpend(ctx, m.authorId, kp, cmd.usd!);
+  await checkSpend(ctx, m.authorId, kp, cmd.usd!, mint);
   const r = await ctx.custody.swap(kp, market, cmd.side, "buy", cmd.usd!);
   await ctx.store.addUsd("spend", m.authorId, cmd.usd!);
   await ctx.store.trackOpen(m.authorId, `m:${mk.publicKey}`, m.id);
-  const cash = await ctx.custody.usdc(kp.publicKey);
+  const cash = await ctx.custody.usdc(kp.publicKey, mint);
   return `Bought ${r.out.toFixed(2)} ${side} at ${cents(r.avg)} (${money(r.amountIn)}). Balance ${money(cash)}.\n${link}\n${txUrl(r.sig)}`;
 }
 
@@ -195,7 +209,7 @@ async function sell(
   const tokens = cmd.usd === null ? held : Math.min(held, cmd.usd / Math.max(price, 0.01));
   const r = await ctx.custody.swap(kp, market, cmd.side as Side, "sell", tokens);
   await ctx.store.addStats(m.authorId, { volume: r.out, trades: 1 });
-  const cash = await ctx.custody.usdc(kp.publicKey);
+  const cash = await ctx.custody.usdc(kp.publicKey, ctx.custody.mintOf(mk.collateralMint));
   return `Sold ${r.amountIn.toFixed(2)} ${side} for ${money(r.out)} (${cents(r.avg)} each). Balance ${money(cash)}.\n${txUrl(r.sig)}`;
 }
 
@@ -255,8 +269,11 @@ async function balanceReply(ctx: MoneyCtx, userId: string, kp: Keypair): Promise
     .slice(0, 3)
     .map((l) => `• ${l.text}`);
   const wallet = kp.publicKey.toBase58();
+  const legacy = ctx.custody.cfg.legacyMint;
+  const old = legacy ? await ctx.custody.usdc(kp.publicKey, legacy) : 0;
   return [
     `Balance ${money(cash)} USDC (wallet ${wallet.slice(0, 4)}…${wallet.slice(-4)}).`,
+    ...(old > 0 ? [`+ ${money(old)} previous test USDC (leverage and older markets)`] : []),
     ...top,
   ].join("\n");
 }

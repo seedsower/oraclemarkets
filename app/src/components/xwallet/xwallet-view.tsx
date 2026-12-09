@@ -117,6 +117,11 @@ function Holdings({ wallet }: { wallet: string }) {
           ${data.usdc.toFixed(2)} <span className="text-[12px] text-muted font-mono">USDC</span>
         </span>
       </div>
+      {data.legacyUsdc > 0 && (
+        <p className="text-[12px] text-muted text-right">
+          + ${data.legacyUsdc.toFixed(2)} previous test USDC, used for leverage and older markets
+        </p>
+      )}
       {empty && <p className="text-[12px] text-muted">No open positions.</p>}
       {data.holdings.length > 0 && (
         <>

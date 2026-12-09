@@ -27,7 +27,7 @@ async function payMarket(ctx: MoneyCtx, userId: string, marketPk: string): Promi
   const mint = yesWon ? ctx.custody.client.yesMint(market) : ctx.custody.client.noMint(market);
   const won = fromRaw(await ctx.custody.tokenBalance(kp.publicKey, mint));
   if (won <= 0) return "done"; // lost (or already claimed on the site)
-  const sig = await ctx.custody.claimMarket(kp, market);
+  const sig = await ctx.custody.claimMarket(kp, market, ctx.custody.mintOf(mk.collateralMint));
   const side = yesWon ? "YES" : "NO";
   return {
     text: `${side} won on "${mk.name.slice(0, 60)}": ${money(won)} paid to your wallet.\n${txUrl(sig)}`,
@@ -52,9 +52,10 @@ async function payBet(ctx: MoneyCtx, userId: string, vaultPk: string): Promise<O
     ? await ctx.custody.client.fetchBetPosition(new PublicKey(vaultPk), kp.publicKey)
     : null;
   if (!kp || !pos) return "done"; // nothing staked, or already collected
-  const before = await ctx.custody.usdc(kp.publicKey);
-  const sig = await ctx.custody.collectBet(kp, new PublicKey(vaultPk), how);
-  const got = (await ctx.custody.usdc(kp.publicKey)) - before;
+  const mint = ctx.custody.mintOf(v.collateralMint);
+  const before = await ctx.custody.usdc(kp.publicKey, mint);
+  const sig = await ctx.custody.collectBet(kp, new PublicKey(vaultPk), how, mint);
+  const got = (await ctx.custody.usdc(kp.publicKey, mint)) - before;
   const what =
     how === "refund"
       ? "refunded"

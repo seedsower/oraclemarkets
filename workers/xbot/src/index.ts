@@ -19,6 +19,7 @@ import {
   type MentionSource,
 } from "./xapi";
 import { logUsage } from "./usage";
+import { migrateLegacyBalances } from "./migrate";
 import { advanceBets } from "./bet-actions";
 import { makeBetClient } from "./chain";
 import { Claude } from "./claude";
@@ -230,6 +231,11 @@ async function main(): Promise<void> {
     });
   }
   const money = makeMoney(cfg, store, betClient);
+  if (money && process.env.XBOT_MIGRATE_LEGACY !== "false") {
+    await migrateLegacyBalances(money).catch((e) =>
+      log.error("x wallet migration failed", { error: errMsg(e) }),
+    );
+  }
   const dusk = await makeDusk(money);
   const ctx: BotCtx | null = made ? { cfg, store, betClient, claude, money, dusk, ...made } : null;
   let stopping = false;
