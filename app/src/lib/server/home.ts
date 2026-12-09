@@ -1,7 +1,7 @@
 import { refreshMarketView, type MarketView } from "@pm-amm/sdk";
 import { poolValue } from "@pm-amm/sdk/math";
 import { categoryLabel, isCategory } from "@/lib/categories";
-import { USDC_MINT } from "@/lib/constants";
+import { isUsdcMint } from "@/lib/constants";
 import { LIST_CACHE } from "@/lib/list-cache";
 import { redis } from "@/lib/redis";
 
@@ -37,12 +37,7 @@ async function openMarkets(): Promise<MarketView[]> {
   const now = Math.floor(Date.now() / 1000);
   return rows
     .filter(
-      (m) =>
-        !m.resolved &&
-        !m.group &&
-        m.endTs > now &&
-        m.lEff > 0 &&
-        m.collateralMint === USDC_MINT.toBase58(),
+      (m) => !m.resolved && !m.group && m.endTs > now && m.lEff > 0 && isUsdcMint(m.collateralMint),
     )
     .map((m) => refreshMarketView(m, now));
 }

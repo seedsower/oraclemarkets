@@ -394,7 +394,11 @@ function SideTradePanel({ group, selectedIdx, legs, trade }: SideTradePanelProps
   const noMint = market
     ? deriveNoMint(PROGRAM_ID, new PublicKey(market.publicKey)).toBase58()
     : undefined;
-  const { data: tokens } = useUserTokens(yesMint, noMint, USDC_MINT.toBase58());
+  const { data: tokens } = useUserTokens(
+    yesMint,
+    noMint,
+    market?.collateralMint ?? USDC_MINT.toBase58(),
+  );
 
   if (!market) {
     return (
@@ -450,7 +454,7 @@ interface ClaimAllState {
 
 function useGroupClaimAll(group: GroupData): ClaimAllState {
   const { publicKey } = useWallet();
-  const client = useClient();
+  const client = useClient(group.legs.find(Boolean)?.collateralMint);
   const [claimable, setClaimable] = useState<ClaimableDisplay[] | null>(null);
   const [progress, setProgress] = useState<ClaimAllState["progress"]>(null);
   const [loading, setLoading] = useState(false);

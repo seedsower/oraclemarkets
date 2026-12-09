@@ -30,6 +30,8 @@ export interface LaunchConfig {
   /** Keep the operator key at least this funded (SOL); top it up from the treasury. */
   operatorMinSol: number;
   operatorTopUpSol: number;
+  /** Collateral the Dusk pools pair against; markets in another mint are refused. Unset = no check. */
+  usdcMint?: string;
 }
 
 export function loadLaunchConfig(
@@ -46,6 +48,7 @@ export function loadLaunchConfig(
     maxDailyBorrowBps: num(env.DUSK_MAX_DAILY_BORROW_BPS, 1000),
     operatorMinSol: num(env.DUSK_OPERATOR_MIN_SOL, 0.35),
     operatorTopUpSol: num(env.DUSK_OPERATOR_TOPUP_SOL, 0.4),
+    usdcMint: env.USDC_MINT || undefined,
   };
 }
 
@@ -61,6 +64,7 @@ export interface OmMarketRow {
   endTs: number;
   group?: string | null;
   resolved: boolean;
+  collateralMint?: string;
 }
 
 export interface Eligibility {
@@ -90,6 +94,8 @@ export function eligibility(
   const reasons: string[] = [];
   if (row.resolved) reasons.push("resolved");
   if (row.group) reasons.push("group leg");
+  if (cfg.usdcMint && row.collateralMint && row.collateralMint !== cfg.usdcMint)
+    reasons.push("collateral is not the leverage USDC");
   if (daysToExpiry < cfg.minDaysToExpiry)
     reasons.push(`${daysToExpiry.toFixed(1)} d to expiry (< ${cfg.minDaysToExpiry})`);
   if (price < cfg.minPrice || price > cfg.maxPrice)

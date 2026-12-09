@@ -8,7 +8,7 @@ import {
   type GroupView,
   type MarketView,
 } from "@pm-amm/sdk";
-import { PROGRAM_ID, USDC_MINT } from "@/lib/constants";
+import { PROGRAM_ID, isUsdcMint } from "@/lib/constants";
 import { FEATURED_AUTHORITIES } from "@/lib/featured-list";
 import { LIST_CACHE } from "@/lib/list-cache";
 import { redis } from "@/lib/redis";
@@ -121,7 +121,7 @@ export async function getShowcaseMarket(): Promise<MarketView | null> {
       m.endTs > now + 3_600 &&
       m.lEff > 0 &&
       m.reserveYes > 0 &&
-      m.collateralMint === USDC_MINT.toBase58(),
+      isUsdcMint(m.collateralMint),
   );
   const featured = live.filter((m) => FEATURED_AUTHORITIES.has(m.authority));
   const pool = (featured.length ? featured : live).sort((a, b) => b.lZero - a.lZero);

@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useConnection } from "@solana/wallet-adapter-react";
 import { PublicKey } from "@solana/web3.js";
-import { CLUSTER, PROGRAM_ID } from "@/lib/constants";
+import { CLUSTER, PROGRAM_ID, isUsdcMint } from "@/lib/constants";
 import { deriveYesMint } from "@pm-amm/sdk";
 
 interface TradeEvent {
@@ -72,13 +72,12 @@ export function RecentTrades({ marketPda }: { marketPda: string }) {
           if (ixName === "Swap") {
             const pre = tx.meta?.preTokenBalances ?? [];
             const post = tx.meta?.postTokenBalances ?? [];
-            const usdcMint = "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ";
 
             // Find which non-USDC token the user received (= BUY) or sent (= SELL)
             let bought = false;
             for (const postBal of post) {
               if (postBal.owner !== wallet) continue;
-              if (postBal.mint === usdcMint) continue;
+              if (isUsdcMint(postBal.mint)) continue;
 
               const preBal = pre.find((p) => p.accountIndex === postBal.accountIndex);
               const preAmt = Number(preBal?.uiTokenAmount?.amount ?? "0");
@@ -92,8 +91,8 @@ export function RecentTrades({ marketPda }: { marketPda: string }) {
               bought = delta > 0;
 
               // Calculate probability from USDC amount / token amount
-              const usdcPost = post.find((p) => p.owner === wallet && p.mint === usdcMint);
-              const usdcPre = pre.find((p) => p.owner === wallet && p.mint === usdcMint);
+              const usdcPost = post.find((p) => p.owner === wallet && isUsdcMint(p.mint));
+              const usdcPre = pre.find((p) => p.owner === wallet && isUsdcMint(p.mint));
               if (usdcPost && usdcPre) {
                 const usdcDelta = Math.abs(
                   Number(usdcPost.uiTokenAmount.amount) - Number(usdcPre.uiTokenAmount.amount),

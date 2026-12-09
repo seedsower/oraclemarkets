@@ -14,7 +14,7 @@ import {
   type DuskLink,
   type DuskWallet,
 } from "@oracle-markets/dusk-client";
-import { PROGRAM_ID, USDC_MINT } from "@/lib/constants";
+import { PROGRAM_ID, XWALLET_USDC_MINT } from "@/lib/constants";
 import { redis } from "@/lib/redis";
 import { SERVER_RPC_URL } from "@/lib/server/chain";
 
@@ -60,7 +60,7 @@ export async function duskContext(link: DuskLink): Promise<ActionCtx> {
     connection,
     link,
     omProgramId: PROGRAM_ID,
-    usdcMint: USDC_MINT,
+    usdcMint: XWALLET_USDC_MINT,
     maxLeverage: maxLeverage(),
   };
 }

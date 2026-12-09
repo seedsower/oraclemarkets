@@ -63,7 +63,7 @@ function tradeToast(
 export function useTradeExec() {
   const { detail } = useTrade();
   const m = detail.market;
-  const client = useClient();
+  const client = useClient(m?.collateralMint);
   const { publicKey } = useWallet();
   const qc = useQueryClient();
   const [pending, setPending] = useState(false);

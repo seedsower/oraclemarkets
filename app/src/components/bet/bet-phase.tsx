@@ -20,7 +20,7 @@ function Note({ children }: { children: React.ReactNode }) {
 /** Resolver-only: decide the outcome, then settle so winners can claim. */
 /** `suggested` = what the players called (highlighted; you still choose). */
 export function ResolveButtons({ v, suggested }: { v: BetVaultView; suggested?: "yes" | "no" }) {
-  const client = useClient();
+  const client = useClient(v.collateralMint);
   const { run, busy } = useBetTx();
   const resolve = (side: "yes" | "no") =>
     client &&
@@ -54,7 +54,7 @@ export function ResolveButtons({ v, suggested }: { v: BetVaultView; suggested?: 
 }
 
 function ClaimBox({ v, me }: { v: BetVaultView; me: MyBet | null | undefined }) {
-  const client = useClient();
+  const client = useClient(v.collateralMint);
   const { run, busy } = useBetTx();
   if (!me) return <Note>Connect the wallet you staked with to see your result.</Note>;
   const c = previewClaim(v, me);
@@ -85,7 +85,7 @@ function ActionButton(props: {
   send: (pk: PublicKey) => Promise<string>;
   v: BetVaultView;
 }) {
-  const client = useClient();
+  const client = useClient(props.v.collateralMint);
   const { run, busy } = useBetTx();
   const pk = new PublicKey(props.v.publicKey);
   return (
@@ -100,7 +100,7 @@ function ActionButton(props: {
 }
 
 function Refundable({ v, me }: PhaseProps) {
-  const client = useClient();
+  const client = useClient(v.collateralMint);
   return (
     <div className="flex flex-col gap-[10px]">
       <Note>
@@ -149,7 +149,7 @@ function Awaiting({ v }: PhaseProps) {
 }
 
 function SettleReady({ v }: PhaseProps) {
-  const client = useClient();
+  const client = useClient(v.collateralMint);
   return (
     <div className="flex flex-col gap-[10px]">
       <Note>The result is in. Settle the bet to unlock claims (anyone can do this).</Note>
@@ -166,7 +166,7 @@ function SettleReady({ v }: PhaseProps) {
 }
 
 function Voidable({ v }: PhaseProps) {
-  const client = useClient();
+  const client = useClient(v.collateralMint);
   return (
     <div className="flex flex-col gap-[10px]">
       <Note>Not resolved in time. Anyone can void the bet so everyone gets their stake back.</Note>

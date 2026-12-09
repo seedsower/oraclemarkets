@@ -8,7 +8,7 @@
  */
 import { useMemo } from "react";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
-import type { Connection } from "@solana/web3.js";
+import { PublicKey, type Connection } from "@solana/web3.js";
 import { AnchorProvider, type Program } from "@anchor-lang/core";
 import { PmAmmClient } from "@pm-amm/sdk";
 import { PROGRAM_ID, USDC_MINT } from "@/lib/constants";
@@ -18,8 +18,13 @@ export function getClient(connection: Connection): PmAmmClient {
   return PmAmmClient.readOnly(connection, PROGRAM_ID, USDC_MINT);
 }
 
-/** Wallet-aware client for signing. Null until a wallet is connected. */
-export function useClient(): PmAmmClient | null {
+/**
+ * Wallet-aware client for signing. Null until a wallet is connected.
+ * Pass the market's (or vault's) `collateralMint`: the SDK defaults every
+ * instruction's collateral to the client's mint, and markets exist in more than
+ * one test USDC (see LEGACY_USDC_MINT). Without it, the current USDC_MINT.
+ */
+export function useClient(collateralMint?: string): PmAmmClient | null {
   const { connection } = useConnection();
   const wallet = useWallet();
   return useMemo(() => {
@@ -27,8 +32,9 @@ export function useClient(): PmAmmClient | null {
     // The wallet-adapter shape is a structural superset of Anchor's Wallet.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const provider = new AnchorProvider(connection, wallet as any, { commitment: "confirmed" });
-    return PmAmmClient.fromProvider(provider, PROGRAM_ID, USDC_MINT);
-  }, [connection, wallet]);
+    const mint = collateralMint ? new PublicKey(collateralMint) : USDC_MINT;
+    return PmAmmClient.fromProvider(provider, PROGRAM_ID, mint);
+  }, [connection, wallet, collateralMint]);
 }
 
 /**

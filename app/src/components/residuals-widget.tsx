@@ -13,7 +13,7 @@ import { toast } from "sonner";
 
 export function ResidualsWidget({ market }: { market: MarketData }) {
   const [loading, setLoading] = useState(false);
-  const client = useClient();
+  const client = useClient(market.collateralMint);
   const { publicKey } = useWallet();
   const { data: lp } = useLpPosition(market.publicKey);
 

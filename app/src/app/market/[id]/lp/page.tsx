@@ -49,7 +49,7 @@ export default function LpPage({ params }: { params: Promise<{ id: string }> }) 
 
   const { data: tokens } = useUserTokens(yesMint, noMint, market?.collateralMint);
   const { data: lp } = useLpPosition(market?.publicKey);
-  const client = useClient();
+  const client = useClient(market?.collateralMint);
   const { publicKey } = useWallet();
   const queryClient = useQueryClient();
 

@@ -199,7 +199,7 @@ export async function POST(req: Request) {
     return json({ error: "Faucet not configured" }, { status: 503 });
   }
   const usdcMint = new PublicKey(
-    process.env.NEXT_PUBLIC_USDC_MINT || "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+    process.env.NEXT_PUBLIC_USDC_MINT || "FjaWCSevab6w7KqZqg8fd7NVc9zED5BusXvCp7x3xv1Q",
   );
 
   const body = (await req.json().catch(() => ({}))) as { wallet?: unknown; role?: unknown };
@@ -213,7 +213,11 @@ export async function POST(req: Request) {
   const limits = await consumeLimits({ wallet: recipient.toBase58(), ip, global: "all" });
   if (!limits.ok) return tooMany(limits.scope, limits.retryAfter);
 
-  const rpcUrl = process.env.NEXT_PUBLIC_RPC_URL || "https://api.devnet.solana.com";
+  // Server-side RPC (Helius) when set: the public endpoint rate-limits the faucet's writes.
+  const rpcUrl =
+    process.env.SERVER_RPC_URL ||
+    process.env.NEXT_PUBLIC_RPC_URL ||
+    "https://api.devnet.solana.com";
   const connection = new Connection(rpcUrl, "confirmed");
   let drip: DripPlan = { lamports: 0 };
   try {

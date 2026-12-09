@@ -24,7 +24,7 @@ const card = "rounded-xl border border-line bg-surface/60 p-[16px] space-y-[14px
 function useClaim(win: number) {
   const { detail } = useTrade();
   const m = detail.market;
-  const client = useClient();
+  const client = useClient(m?.collateralMint);
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const claim = async () => {

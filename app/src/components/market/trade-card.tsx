@@ -9,7 +9,7 @@ import { quoteReserves, SWAP_FEE_BPS } from "@pm-amm/sdk";
 import { quoteSwap } from "@pm-amm/sdk/math";
 import { OpenInWallet } from "@/components/open-in-wallet";
 import { useSwapQuote } from "@/hooks/use-swap-quote";
-import { IS_MAINNET } from "@/lib/constants";
+import { IS_MAINNET, LEGACY_USDC_MINT } from "@/lib/constants";
 import { useFaucet } from "@/lib/faucet";
 import { shares as fmtShares, usd } from "@/lib/format";
 import { AmountField, ModeTabs, OutcomePicker, SlippageMenu, SummaryBlock } from "./trade-parts";
@@ -83,9 +83,18 @@ function buttonState(s: {
   return { text: s.confirming ? `Confirm · ${s.label}` : s.label, enabled: true };
 }
 
-function Funding() {
+function Funding({ collateralMint }: { collateralMint: string }) {
   const { publicKey } = useWallet();
   const faucet = useFaucet();
+  if (collateralMint === LEGACY_USDC_MINT) {
+    // The faucet now gives out our own test USDC, which this older market can't use.
+    return (
+      <p className="text-[12px] text-muted">
+        This market trades in the old test USDC, which the faucet no longer hands out. Newer markets
+        use the free test USDC.
+      </p>
+    );
+  }
   return (
     <p className="flex flex-wrap gap-x-[12px] gap-y-[4px] text-[12px] text-muted">
       {!IS_MAINNET && publicKey && (
@@ -247,7 +256,9 @@ export function TradeCard() {
       <SummaryBlock mode={mode} s={f.s} estimated={f.q.estimated} side={f.side} />
       <OpenInWallet />
       <PrimaryButton f={f} />
-      {mode === "buy" && (f.over || (tokens && tokens.usdc === 0)) && <Funding />}
+      {mode === "buy" && (f.over || (tokens && tokens.usdc === 0)) && (
+        <Funding collateralMint={f.m.collateralMint} />
+      )}
     </div>
   );
 }

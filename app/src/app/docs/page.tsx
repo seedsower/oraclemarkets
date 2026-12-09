@@ -235,7 +235,7 @@ function DetailedTab() {
 import { PmAmmClient } from "@pm-amm/sdk";
 
 const PROGRAM_ID = new PublicKey("97ySR6vWkxCC1oPbB2ytRSmKos4mExanuTu2e9VmoXcX");
-const USDC_MINT  = new PublicKey("3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ");
+const USDC_MINT  = new PublicKey("FjaWCSevab6w7KqZqg8fd7NVc9zED5BusXvCp7x3xv1Q");
 
 const client = PmAmmClient.readOnly(new Connection(RPC), PROGRAM_ID, USDC_MINT);   // queries
 const client = PmAmmClient.fromProvider(provider, PROGRAM_ID, USDC_MINT);          // sign + send`}</Code>

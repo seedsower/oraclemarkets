@@ -1,6 +1,6 @@
 import type { ActionGetResponse, LinkedAction } from "@solana/actions";
 import { SWAP_FEE_BPS, type MarketView, type VaultView } from "@pm-amm/sdk";
-import { USDC_MINT } from "@/lib/constants";
+import { isUsdcMint } from "@/lib/constants";
 import { FEATURED_AUTHORITIES } from "@/lib/featured-list";
 import { LIST_CACHE } from "@/lib/list-cache";
 import { redis } from "@/lib/redis";
@@ -37,7 +37,7 @@ export function disabledReason(
   if (m.lEff <= 0 || (m.reserveYes === 0 && m.reserveNo === 0)) {
     return "This market has no liquidity yet.";
   }
-  if (m.collateralMint !== USDC_MINT.toBase58()) {
+  if (!isUsdcMint(m.collateralMint)) {
     return "Blinks support USDC markets only. Open the market page to trade.";
   }
   if (opts.featuredOnly && !opts.featured) return "This market isn't available as a Blink.";

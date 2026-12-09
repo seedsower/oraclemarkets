@@ -55,7 +55,7 @@ export function TradePanel({
   }, [presetSide, presetNonce, presetAmount]);
 
   const queryClient = useQueryClient();
-  const client = useClient();
+  const client = useClient(market.collateralMint);
   const { publicKey } = useWallet();
 
   // Per-market collateral token. YES/NO mints inherit the collateral's decimals,

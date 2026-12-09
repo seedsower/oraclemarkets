@@ -16,6 +16,8 @@ export interface MarketRow {
   winningSide: number;
   group: string;
   lZero: number;
+  /** Collateral token (from the keeper cache); X wallets hold only the bot's mint. */
+  collateralMint?: string;
 }
 
 export interface GroupRow {

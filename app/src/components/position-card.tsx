@@ -24,7 +24,7 @@ export function PositionCard({
   tokens: UserTokens | null;
 }) {
   const [loading, setLoading] = useState(false);
-  const client = useClient();
+  const client = useClient(market.collateralMint);
   const { publicKey } = useWallet();
   const { data: posValue, isLoading: valueLoading } = usePositionValue(market.publicKey, tokens);
   const tok = useTokenInfo(market.collateralMint);

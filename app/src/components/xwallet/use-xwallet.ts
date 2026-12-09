@@ -11,7 +11,7 @@ import {
   type BetPositionAccount,
   type BetVaultView,
 } from "@pm-amm/sdk";
-import { PROGRAM_ID, USDC_MINT } from "@/lib/constants";
+import { PROGRAM_ID, XWALLET_USDC_MINT } from "@/lib/constants";
 import { useMarkets, type MarketData } from "@/hooks/use-markets";
 import { useBetVaults } from "@/hooks/use-bet-vaults";
 import { getClient } from "@/lib/pm-amm-client";
@@ -49,7 +49,7 @@ export function useXHoldings(wallet: string | null | undefined) {
     refetchInterval: 30_000,
     queryFn: async () => {
       const owner = new PublicKey(wallet!);
-      const usdcAta = getAssociatedTokenAddressSync(USDC_MINT, owner);
+      const usdcAta = getAssociatedTokenAddressSync(XWALLET_USDC_MINT, owner);
       const usdc = await connection.getTokenAccountBalance(usdcAta).catch(() => null);
       const accounts = await connection.getParsedTokenAccountsByOwner(owner, {
         programId: TOKEN_PROGRAM_ID,

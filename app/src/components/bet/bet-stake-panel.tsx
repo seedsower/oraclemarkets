@@ -103,7 +103,7 @@ export function BetStakePanel({
   const [amount, setAmount] = useState(String(DEFAULT_STAKE_USDC));
   const { connected } = useWallet();
   const { setVisible } = useWalletModal();
-  const client = useClient();
+  const client = useClient(v.collateralMint);
   const { run, busy } = useBetTx();
   const { data: balance } = useCollateralBalance(v.collateralMint);
 

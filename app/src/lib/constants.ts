@@ -11,9 +11,26 @@ export const PROGRAM_ID = new PublicKey(
 // decimal handling changes between clusters).
 export const MAINNET_USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 
+/** Test USDC for new markets and the faucet (devnet: our own mint, see DEVNET.md). */
 export const USDC_MINT = new PublicKey(
-  process.env.NEXT_PUBLIC_USDC_MINT || "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+  process.env.NEXT_PUBLIC_USDC_MINT || "FjaWCSevab6w7KqZqg8fd7NVc9zED5BusXvCp7x3xv1Q",
 );
+
+/**
+ * The upstream devnet mock USDC. Markets created before 2026-12-09 trade in it,
+ * and X wallets and Dusk leverage pools still use it. We can't mint it.
+ */
+export const LEGACY_USDC_MINT = "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ";
+
+/** Collateral of X wallets and Dusk pools (still the legacy mint until they migrate). */
+export const XWALLET_USDC_MINT = new PublicKey(
+  process.env.NEXT_PUBLIC_XWALLET_USDC_MINT || LEGACY_USDC_MINT,
+);
+
+const USD_MINTS = new Set([USDC_MINT.toBase58(), LEGACY_USDC_MINT, MAINNET_USDC_MINT]);
+
+/** True for any USDC the site lists markets in (current test USDC, legacy, or real USDC). */
+export const isUsdcMint = (mint: string) => USD_MINTS.has(mint);
 
 export const METAPLEX_PROGRAM_ID = new PublicKey("metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s");
 

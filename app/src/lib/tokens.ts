@@ -53,10 +53,17 @@ export const TOKEN_LIST: TokenMeta[] = [
     logoURI: "https://static.jup.ag/jup/icon.png",
   },
   {
-    // Devnet mock USDC (this fork's faucet token).
+    // Devnet test USDC: our own mint, given out by /api/faucet.
+    mint: "FjaWCSevab6w7KqZqg8fd7NVc9zED5BusXvCp7x3xv1Q",
+    symbol: "USDC",
+    name: "Test USDC (devnet)",
+    decimals: 6,
+  },
+  {
+    // Upstream devnet mock USDC: markets created before 2026-12-09.
     mint: "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
-    symbol: "mUSDC",
-    name: "Mock USDC (devnet)",
+    symbol: "USDC",
+    name: "Test USDC, old (devnet)",
     decimals: 6,
   },
 ];

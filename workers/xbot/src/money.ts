@@ -166,6 +166,9 @@ async function marketTrade(
   const market = new PublicKey(mk.publicKey);
   const link = `${ctx.siteUrl}/market/${mk.marketId}`;
   const side = cmd.side.toUpperCase();
+  if (mk.collateralMint && mk.collateralMint !== ctx.custody.mint.toBase58()) {
+    return `This market trades in a different test USDC than X wallets hold, so it can't be traded from X yet. Trade it on the site:\n${link}`;
+  }
   if (cmd.action === "sell") return sell(ctx, m, kp, cmd, mk);
   await checkSpend(ctx, m.authorId, kp, cmd.usd!);
   const r = await ctx.custody.swap(kp, market, cmd.side, "buy", cmd.usd!);

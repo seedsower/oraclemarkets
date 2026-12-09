@@ -14,7 +14,7 @@ import { useClient } from "@/lib/pm-amm-client";
 import { formatUsdc, formatAmount, lpPositionPnl } from "@pm-amm/sdk/math";
 import { deriveYesMint, deriveNoMint } from "@pm-amm/sdk";
 import { useTokenInfo } from "@/hooks/use-token-info";
-import { PROGRAM_ID, USDC_MINT, solscanTxUrl } from "@/lib/constants";
+import { LEGACY_USDC_MINT, PROGRAM_ID, USDC_MINT, solscanTxUrl } from "@/lib/constants";
 import { toast } from "sonner";
 import Link from "next/link";
 
@@ -205,6 +205,11 @@ function Holdings({ markets }: { markets: MarketData[] | undefined }) {
         size="data"
         color="default"
       />
+      {(data.balances.get(LEGACY_USDC_MINT) ?? 0) > 0 && (
+        <p className="mt-[4px] text-[10px] text-muted tnum">
+          + {formatUsdc(data.balances.get(LEGACY_USDC_MINT)!)} old test USDC (older markets)
+        </p>
+      )}
       <Heading>BETS</Heading>
       {bets.length ? (
         bets.map(({ m, t }) => <TradePosition key={m.publicKey} market={m} tokens={t} />)
