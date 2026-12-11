@@ -3,7 +3,7 @@
 import { ReactNode, useEffect, useMemo } from "react";
 import { ConnectionProvider, WalletProvider, useWallet } from "@solana/wallet-adapter-react";
 import { WalletModalProvider } from "@solana/wallet-adapter-react-ui";
-import { RPC_URL } from "@/lib/constants";
+import { CLUSTER, RPC_URL } from "@/lib/constants";
 import { tryCreateDevWallet, DEV_WALLET_NAME } from "@/providers/local-wallet-adapter";
 
 import "@/styles/wallet-adapter.css";
@@ -19,6 +19,23 @@ function DevWalletAutoConnect() {
   return null;
 }
 
+/**
+ * In the browser, JSON-RPC goes through our /api/rpc proxy (server-side
+ * Helius) instead of the rate-limited public endpoint. Websocket
+ * subscriptions stay on RPC_URL's ws endpoint. NEXT_PUBLIC_RPC_PROXY=0 or
+ * localnet talks to RPC_URL directly.
+ */
+function useEndpoint(): { endpoint: string; wsEndpoint?: string } {
+  return useMemo(() => {
+    const off = process.env.NEXT_PUBLIC_RPC_PROXY === "0" || CLUSTER === "localnet";
+    if (off || typeof window === "undefined") return { endpoint: RPC_URL };
+    return {
+      endpoint: `${window.location.origin}/api/rpc`,
+      wsEndpoint: RPC_URL.replace(/^http/, "ws"),
+    };
+  }, []);
+}
+
 export function SolanaProvider({ children }: { children: ReactNode }) {
   // Phantom registers via Wallet Standard automatically. The dev keypair
   // adapter is added ONLY when NEXT_PUBLIC_DEV_WALLET_SECRET is set (absent in
@@ -28,9 +45,11 @@ export function SolanaProvider({ children }: { children: ReactNode }) {
     return dev ? [dev] : [];
   }, []);
   const devMode = wallets.length > 0;
+  const { endpoint, wsEndpoint } = useEndpoint();
+  const config = useMemo(() => ({ commitment: "confirmed" as const, wsEndpoint }), [wsEndpoint]);
 
   return (
-    <ConnectionProvider endpoint={RPC_URL}>
+    <ConnectionProvider endpoint={endpoint} config={config}>
       <WalletProvider wallets={wallets} autoConnect>
         <WalletModalProvider>
           {devMode && <DevWalletAutoConnect />}
