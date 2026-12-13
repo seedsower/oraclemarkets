@@ -31,6 +31,7 @@ import { leaderboardPass } from "./leaderboard";
 import { indexTrades } from "./trades-index";
 import { debatesPass, redraftClipped } from "./debates";
 import { debateOpenPass } from "./debate-open";
+import { challengePass } from "./challenges";
 import { announcePass } from "./announce";
 import { Wallets } from "./wallets";
 import { duskBotConfig, forceClosePass, makeDuskBot } from "./dusk-bot";
@@ -107,6 +108,12 @@ async function cycle(ctx: BotCtx): Promise<void> {
     await indexTrades(m.custody.client, m.store, m.custody.bot.publicKey.toBase58())
       .then(() => leaderboardPass(m))
       .catch((e) => log.warn("leaderboard pass failed", { error: errMsg(e) }));
+  }
+  // Challenges: one refund / settlement reply in each challenge's thread.
+  if (ctx.cfg.challenges.feature.mode !== "off") {
+    await challengePass(ctx, ctx.source).catch((e) =>
+      log.warn("challenge pass failed", { error: errMsg(e) }),
+    );
   }
   // "Open this market" requests from /debates (bot wallet opens, caller stakes).
   if (ctx.cfg.debates) {

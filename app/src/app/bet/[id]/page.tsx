@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { formatUsdc } from "@pm-amm/sdk/math";
 import { BRAND } from "@/lib/brand";
 import { betPath } from "@/lib/bets";
-import { getBetById, getBetMeta } from "@/lib/server/bets";
+import { getBetById, getBetMeta, getChallenge } from "@/lib/server/bets";
 import { parseId } from "@/lib/server/snapshots";
 import { BetView } from "./bet-view";
 
@@ -35,6 +35,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function Page({ params }: Props) {
   const { id } = await params;
   const vaultId = parseId(id);
-  const meta = vaultId === null ? null : await getBetMeta(vaultId);
-  return <BetView id={id} meta={meta} />;
+  const [meta, challenge] =
+    vaultId === null
+      ? [null, null]
+      : await Promise.all([getBetMeta(vaultId), getChallenge(vaultId)]);
+  return <BetView id={id} meta={meta} challenge={challenge} />;
 }

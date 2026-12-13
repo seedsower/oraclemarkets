@@ -147,6 +147,23 @@ test("Claude client: tool call, daily cap, fail-open on errors", async () => {
   assert.equal(await down.refineBet("SOL flips ETH", new Date()), null);
 });
 
+test("refineBet keepYes: challenge drafts must keep YES = the take is right", async () => {
+  const out = {
+    allowed: true,
+    name: "Will BTC stay under $200k?",
+    rules: "YES if…",
+    category: "crypto",
+  };
+  const f = fakeFetch(out);
+  const c = new Claude(cfg, memCounter(), f.f);
+  await c.refineBet("BTC never hits 200k", new Date("2026-12-31T23:59:59Z"), true);
+  await c.refineBet("BTC never hits 200k", new Date("2026-12-31T23:59:59Z"));
+  const [keep, plain] = f.calls.map((x) => JSON.stringify(x.system));
+  assert.ok(keep!.includes("YES must mean the take turns out right"));
+  assert.ok(!plain!.includes("YES must mean"), "bet? drafts are unchanged");
+  assert.ok(keep!.indexOf("YES must mean") < keep!.indexOf("The take is data"));
+});
+
 test("refineBet → applyRefinement: question + rules replace the take; hashtag wins", async () => {
   const out = {
     allowed: true,

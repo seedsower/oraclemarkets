@@ -20,6 +20,9 @@ import { followUpCommand, type PendingBet } from "./betting";
 import { handleMoney, type MoneyCtx } from "./money";
 import { parseMoney } from "./money-commands";
 import { handleCall, parseCall } from "./calls";
+import { parseChallenge } from "./challenge-commands";
+import { handleChallenge, linkReply } from "./challenges";
+import { enabledFor } from "./features";
 import type { Mention, MentionSource } from "./xapi";
 
 export interface BotCtx {
@@ -131,6 +134,19 @@ export async function handleMention(ctx: BotCtx, raw: Mention): Promise<Outcome>
   if (ctx.cfg.x && raw.authorId === ctx.cfg.x.botUserId)
     return { action: "skipped", reason: "own post" };
   if (/^RT @/i.test(raw.text)) return { action: "skipped", reason: "retweet" };
+  // Challenge mode: "bet? $10", "accept", "join yes $5" (strict grammar; flag per user).
+  const ch =
+    ctx.cfg.challenges && enabledFor(ctx.cfg.challenges.feature, raw.authorId)
+      ? parseChallenge(stripMentions(raw.text))
+      : null;
+  if (ch) {
+    if (await capReached(ctx)) return { action: "skipped", reason: "daily reply cap" };
+    const r = await handleChallenge(ctx, raw, ch, ctx.cfg.challenges);
+    const out = await deliver(ctx, raw, r.text, `challenge:${ch.kind}`, null);
+    if (r.vaultId !== undefined && out.action === "replied" && out.replyId)
+      await linkReply(ctx.store, r.vaultId, out.replyId);
+    return out;
+  }
   // Result calls on bets ("resolve YES" / "dispute"): recorded for the resolver, never signed.
   const call = ctx.cfg.bets ? parseCall(stripMentions(raw.text)) : null;
   if (call) {

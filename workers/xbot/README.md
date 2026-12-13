@@ -269,6 +269,32 @@ resolution key. The bet's resolver (your admin wallet) sees the status in
 
 Confirming resolves and settles; X-wallet winners are then paid automatically.
 
+## Challenge mode (`CHALLENGES_ENABLED`)
+
+Off by default. `CHALLENGES_ENABLED=allowlist` turns it on only for the X user
+ids in `FEATURE_ALLOWLIST_X_IDS` (comma-separated), `true` for everyone.
+
+| Command (always with `@oraclexbot`)         | What happens                                                                                                |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `bet? $10 by Dec 31` under a take           | Opens a bet vault; the caller is on NO (against the take) with $10 from their X wallet and asks $10 for YES |
+| `bet? $20 to $5 I'm on YES by Dec 31 in 1h` | Uneven stakes (caller first; the ratio is the launch odds, 1%–99%), explicit side, 1 h to accept            |
+| `bet? $10 private @a @b by Jan 5`           | Only the caller, the take's author and up to 6 existing users can stake                                     |
+| `bet $10 <question> by <date> I'm on NO`    | No take to reply to: the side is required                                                                   |
+| `accept` (reply under the challenge)        | Takes the other side at exactly the asked stake (the take's author or, if open, anyone)                     |
+| `join yes $5` / `join no $5`                | Adds to either side of an open challenge while staking is open                                              |
+
+Amounts need a `$` and are checked in code ($1–$25 per side, $100 a day); an
+extra amount or anything unclear gets a clarifying reply, never a trade.
+Timing (`challenge-plan.ts`): accept window `CHALLENGE_ACCEPT_MINUTES` (30) or
+"in 1h"; staking closes at min(window, deadline − 10 min), at least 60 s;
+deadlines under 15 minutes away are refused; the market runs to the deadline
+(300 s–30 days). `min_total` = caller's stake + $1, `lp_bps` =
+`CHALLENGE_LP_BPS` (2,000), void grace 24 h under 7 days of market, else 7 days.
+The bot wallet launches the vault when staking closes. If nobody took the other
+side it can't launch: X wallets are refunded automatically and the bot replies
+once, "Nobody took the other side. Everyone's refunded." At settlement it posts
+one reply with the winner. The `/bet/<id>` page shows the challenge card.
+
 ## Debate finder (Debates on X)
 
 Finds live disagreements on X about checkable future outcomes and drafts each

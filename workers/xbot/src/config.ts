@@ -24,6 +24,8 @@ import type { ClaudeConfig } from "./claude";
 import type { ArtConfig } from "./art";
 import type { CustodyConfig } from "./custody";
 import type { DebateConfig } from "./debates";
+import type { ChallengeConfig } from "./challenges";
+import { featureFrom, type Feature } from "./features";
 import { parseMasterKey } from "./wallets";
 
 /** Opening bets from X (Bet Vault v2). null → `bet?` replies "not enabled". */
@@ -201,6 +203,8 @@ export interface XbotConfig {
   art: ArtConfig | null;
   custody: CustodyConfig | null;
   debates: DebateConfig | null;
+  /** Challenge mode (CHALLENGES_ENABLED = true | allowlist; default off). */
+  challenges: ChallengeConfig & { feature: Feature };
 }
 
 export function loadConfig(): XbotConfig {
@@ -223,6 +227,11 @@ export function loadConfig(): XbotConfig {
     bets,
     custody: custodyConfig(process.env, bets),
     debates: debatesConfig(process.env),
+    challenges: {
+      feature: featureFrom(process.env, "CHALLENGES_ENABLED"),
+      acceptMinutes: num("CHALLENGE_ACCEPT_MINUTES", 30),
+      lpBps: Math.floor(num("CHALLENGE_LP_BPS", 2000)),
+    },
     claude: claudeConfig(process.env),
     art: artConfig(process.env),
     prices: {

@@ -3,7 +3,7 @@ import { PROGRAM_ID } from "@/lib/constants";
 import { LIST_CACHE } from "@/lib/list-cache";
 import { redis } from "@/lib/redis";
 import { serverClient } from "@/lib/server/chain";
-import type { BetMeta } from "@/lib/bets";
+import type { BetMeta, ChallengeInfo } from "@/lib/bets";
 
 /** Bet vault by id — keeper cache first, one RPC read as the fallback. */
 export async function getBetById(vaultId: number): Promise<BetVaultView | null> {
@@ -29,6 +29,31 @@ export async function getBetMeta(vaultId: number): Promise<BetMeta | null> {
   try {
     const raw = redis ? await redis.get(`bets:meta:${vaultId}`) : null;
     return raw ? (JSON.parse(raw) as BetMeta) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The challenge behind a bet, if it was opened in challenge mode (public fields only). */
+export async function getChallenge(vaultId: number): Promise<ChallengeInfo | null> {
+  try {
+    const raw = redis ? await redis.get(`challenge:${vaultId}`) : null;
+    if (!raw) return null;
+    const c = JSON.parse(raw) as ChallengeInfo & {
+      acceptedBy: { handle: string; id?: string } | null;
+    };
+    return {
+      vaultId: c.vaultId,
+      callerHandle: c.callerHandle,
+      callerSide: c.callerSide,
+      callerStake: c.callerStake,
+      counterStake: c.counterStake,
+      authorHandle: c.authorHandle,
+      private: c.private,
+      commitEndTs: c.commitEndTs,
+      acceptedBy: c.acceptedBy ? { handle: c.acceptedBy.handle } : null,
+      joins: c.joins,
+    };
   } catch {
     return null;
   }

@@ -31,6 +31,20 @@ export interface BetMeta {
   createdAt: number;
 }
 
+/** Challenge mode record written by the X bot (workers/xbot/src/challenge-store.ts). */
+export interface ChallengeInfo {
+  vaultId: number;
+  callerHandle: string;
+  callerSide: "yes" | "no";
+  callerStake: number;
+  counterStake: number;
+  authorHandle: string | null;
+  private: boolean;
+  commitEndTs: number;
+  acceptedBy: { handle: string } | null;
+  joins: number;
+}
+
 export interface MyBet {
   yes: number; // raw stake
   no: number;

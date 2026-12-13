@@ -7,12 +7,13 @@ import { StatusBar } from "@/components/layout/status-bar";
 import { BetPot } from "@/components/bet/bet-pot";
 import { BetPhasePanel } from "@/components/bet/bet-phase";
 import { BetStakePanel } from "@/components/bet/bet-stake-panel";
+import { ChallengeCard } from "@/components/bet/challenge-card";
 import { ShareOnX } from "@/components/share-on-x";
 import { MarketArt } from "@/components/market-art";
 import { CategoryEditor } from "@/components/category-editor";
 import { useBetVault, useMyBet } from "@/hooks/use-bet-vaults";
 import { useMarkets } from "@/hooks/use-markets";
-import { betPath, betStakePath, type BetMeta } from "@/lib/bets";
+import { betPath, betStakePath, type BetMeta, type ChallengeInfo } from "@/lib/bets";
 import { parseBuyIntent, type BuySide } from "@/lib/share";
 
 const PHASE_LABEL: Record<string, string> = {
@@ -45,7 +46,15 @@ function BetRules({ meta }: { meta: BetMeta | null }) {
   );
 }
 
-export function BetView({ id, meta }: { id: string; meta: BetMeta | null }) {
+export function BetView({
+  id,
+  meta,
+  challenge = null,
+}: {
+  id: string;
+  meta: BetMeta | null;
+  challenge?: ChallengeInfo | null;
+}) {
   const { data: v, isLoading } = useBetVault(Number(id));
   const { data: markets } = useMarkets();
   const { data: me } = useMyBet(v?.publicKey);
@@ -100,6 +109,7 @@ export function BetView({ id, meta }: { id: string; meta: BetMeta | null }) {
                 />
               </div>
             </header>
+            {challenge && <ChallengeCard c={challenge} staking={phase === "staking"} />}
             <BetRules meta={meta} />
             <BetPot v={v} />
             <BetPhasePanel v={v} phase={phase} me={me} marketId={market?.marketId ?? null} />

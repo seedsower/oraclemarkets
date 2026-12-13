@@ -106,7 +106,7 @@ export async function walletFor(
 }
 
 /** Per-trade and per-day limits, and enough cash (in `mint`: the market's collateral). */
-async function checkSpend(
+export async function checkSpend(
   ctx: MoneyCtx,
   userId: string,
   kp: Keypair,
