@@ -222,6 +222,8 @@ export function toDraft(out: Json | null, now: number, maxDays: number): Draft |
   return { question, rules, deadline, yesMeans, noMeans, source, edgeCases, draftedAt: now };
 }
 
+export const DRAFT_TIMEOUT_MS = 120_000;
+
 export const WEB_SEARCH_TOOL = { type: "web_search_20260209", name: "web_search", max_uses: 3 };
 
 export async function draftMarket(
@@ -252,6 +254,8 @@ export async function draftMarket(
           maxTokens: 2000,
           serverTools: [WEB_SEARCH_TOOL],
           cacheSystem: true,
+          // Sonnet + up to 3 web searches regularly takes 30-90 s.
+          timeoutMs: DRAFT_TIMEOUT_MS,
           onUsage: (u) => m.onUsage(m.draft, u),
         },
         { key: "debates:draft", perDay: m.draftPerDay },

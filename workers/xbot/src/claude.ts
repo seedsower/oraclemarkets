@@ -56,6 +56,8 @@ export interface ToolRequest {
   serverTools?: Json[];
   /** Mark the system prompt cacheable (long, repeated prompts). */
   cacheSystem?: boolean;
+  /** Overrides the client's timeout (web search runs need longer than mention replies). */
+  timeoutMs?: number;
   onUsage?: (u: ClaudeUsage) => void;
 }
 
@@ -93,7 +95,7 @@ export async function callTool(c: ClaudeConfig, req: ToolRequest, f: Fetch = fet
       "content-type": "application/json",
     },
     body: JSON.stringify(requestBody(req)),
-    signal: AbortSignal.timeout(c.timeoutMs),
+    signal: AbortSignal.timeout(req.timeoutMs ?? c.timeoutMs),
   });
   if (!res.ok) throw new Error(`claude ${res.status}: ${(await res.text()).slice(0, 200)}`);
   const body = (await res.json()) as {
