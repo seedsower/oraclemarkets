@@ -241,6 +241,11 @@ async function main(): Promise<void> {
       log.error("x wallet migration failed", { error: errMsg(e) }),
     );
   }
+  // The retired finder's list held usernames: remove its keys (no-op once gone).
+  const dropped = await store.redis
+    .del("finder:list", "finder:seen", "finder:last", "finder:qi")
+    .catch(() => 0);
+  if (dropped) log.info("removed old finder keys", { keys: dropped });
   const dusk = await makeDusk(money);
   const ctx: BotCtx | null = made ? { cfg, store, betClient, claude, money, dusk, ...made } : null;
   let stopping = false;
