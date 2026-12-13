@@ -4,6 +4,7 @@ import { FeaturedMarket } from "@/components/home/featured-market";
 import { MarketTile } from "@/components/home/market-tile";
 import { SideLists } from "@/components/home/side-lists";
 import { LandingNav } from "@/components/layout/landing-nav";
+import { HomeDebates } from "@/components/debates/debates-feed";
 import { BRAND, ENGINE } from "@/lib/brand";
 import { CATEGORIES } from "@/lib/categories";
 import { CLUSTER } from "@/lib/constants";
@@ -81,6 +82,7 @@ export default async function Home({ searchParams }: Props) {
             .
           </p>
         )}
+        {active === "trending" && <HomeDebates />}
         <XStrip />
         {grid.length > 0 && <Grid label={label} items={grid} />}
       </main>

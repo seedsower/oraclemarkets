@@ -29,7 +29,8 @@ import type { MoneyCtx } from "./money";
 import { payoutPass } from "./payouts";
 import { leaderboardPass } from "./leaderboard";
 import { indexTrades } from "./trades-index";
-import { finderPass } from "./finder";
+import { debatesPass } from "./debates";
+import { debateOpenPass } from "./debate-open";
 import { announcePass } from "./announce";
 import { Wallets } from "./wallets";
 import { duskBotConfig, forceClosePass, makeDuskBot } from "./dusk-bot";
@@ -75,7 +76,7 @@ async function tick(ctx: BotCtx): Promise<void> {
 }
 
 /**
- * One poll: mentions, the bot's bets, payouts, leaderboard, finder and art.
+ * One poll: mentions, the bot's bets, payouts, leaderboard, debates and art.
  * A failed mention check (X rate limit, credits depleted, outage) must not stop
  * the jobs that don't need X — bets still launch and settle, X wallets still
  * get paid — so it's rethrown only after they've run.
@@ -107,17 +108,21 @@ async function cycle(ctx: BotCtx): Promise<void> {
       .then(() => leaderboardPass(m))
       .catch((e) => log.warn("leaderboard pass failed", { error: errMsg(e) }));
   }
-  // Debate finder for /admin (search X every few hours; humans do the replying).
-  if (ctx.claude && ctx.cfg.finder && ctx.cfg.claude && ctx.source instanceof XApi) {
-    await finderPass({
+  // "Open this market" requests from /debates (bot wallet opens, caller stakes).
+  if (ctx.cfg.debates) {
+    await debateOpenPass(ctx, ctx.cfg.debates.commitMinutes).catch((e) =>
+      log.warn("debate open pass failed", { error: errMsg(e) }),
+    );
+  }
+  // Debate finder: read-only search on X → judged, drafted cards for /admin and /debates.
+  if (ctx.claude && ctx.cfg.debates && ctx.source instanceof XApi) {
+    await debatesPass({
       store: ctx.store,
       claude: ctx.claude,
       x: ctx.source,
-      cfg: ctx.cfg.finder,
-      model: ctx.cfg.claude.model,
-      botHandle: `@${(process.env.XBOT_HANDLE || "oraclexbot").replace(/^@/, "")}`,
+      cfg: ctx.cfg.debates,
       botUserId: ctx.botUserId,
-    }).catch((e) => log.warn("finder failed", { error: errMsg(e) }));
+    }).catch((e) => log.warn("debates pass failed", { error: errMsg(e) }));
   }
   // Curator announcements (queued by the curator only with CURATOR_ANNOUNCE_ON_X=true).
   if (!ctx.cfg.dryRun && ctx.source instanceof XApi) {

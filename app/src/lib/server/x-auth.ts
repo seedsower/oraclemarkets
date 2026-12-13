@@ -138,3 +138,8 @@ export function readSession(value: string | undefined): XSession | null {
   const s = verify<XSession>(value);
   return s && Date.now() / 1000 - s.iat < SESSION_SECS ? s : null;
 }
+
+/** Where to land after sign-in: an allowlisted same-site path, else /wallet. */
+export function safeNext(v: string | null | undefined): string {
+  return v && /^\/(debates|wallet)(\/[a-z0-9/-]*)?(\?[\w=&%-]*)?$/i.test(v) ? v : "/wallet";
+}

@@ -289,6 +289,8 @@ export async function stakeOnOpen(
   betVault: string,
   side: Side,
   usd: number,
+  /** Post the payout reply goes under; null = no reply (stakes made from the website). */
+  replyTo: string | null = m.id,
 ): Promise<string> {
   if (!(await ctx.store.lock(m.authorId))) return "";
   try {
@@ -296,7 +298,7 @@ export async function stakeOnOpen(
     await checkSpend(ctx, m.authorId, kp, usd);
     await ctx.custody.stake(kp, new PublicKey(betVault), side, usd);
     await ctx.store.addUsd("spend", m.authorId, usd);
-    await ctx.store.trackOpen(m.authorId, `b:${betVault}`, m.id);
+    await ctx.store.trackOpen(m.authorId, `b:${betVault}`, replyTo ?? "");
     return `\nYou're in: ${side.toUpperCase()} ${money(usd)}.`;
   } catch (e) {
     if (e instanceof TradeRefused) return `\nCouldn't stake for you: ${e.message}`;

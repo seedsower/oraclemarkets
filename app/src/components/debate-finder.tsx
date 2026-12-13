@@ -1,136 +1,234 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useWallet } from "@solana/wallet-adapter-react";
-import { categoryAdmins, categoryLabel } from "@/lib/categories";
-import { FEATURED_AUTHORITIES } from "@/lib/featured-list";
+import { toast } from "sonner";
+import { categoryLabel } from "@/lib/categories";
+import { debateModMessage, type DebateModAction } from "@/lib/debates";
+import type { AdminDebate, DebateDay } from "@/lib/server/debates";
 
-/** Same shape the X bot writes (workers/xbot/src/finder.ts). */
-interface Candidate {
-  id: string;
-  url: string;
-  text: string;
-  username: string;
-  followers: number;
-  likes: number;
-  replies: number;
-  createdAt: string;
-  question: string;
-  category: string | null;
-  reply: string;
-}
-
-const HIDDEN_KEY = "oracle:finder:hidden";
-const k = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}k` : String(n));
-const ago = (iso: string) => {
-  const h = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 3_600_000));
-  return h < 1 ? "just now" : h < 24 ? `${h}h ago` : `${Math.round(h / 24)}d ago`;
+type Queue = {
+  items: AdminDebate[];
+  stats: DebateDay[];
+  feedEnabled: boolean;
+  autoPublish: boolean;
 };
+const KEY = ["admin-debates"];
+const BOT = `@${(process.env.NEXT_PUBLIC_XBOT_HANDLE || "oraclexbot").replace(/^@/, "")}`;
 
-/** Posts you've replied to or skipped (this browser only). */
-function useHidden(): [Set<string>, (id: string) => void] {
-  const [hidden, setHidden] = useState<Set<string>>(new Set());
-  useEffect(() => {
+const shortDate = (iso: string) =>
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+
+function useModerate() {
+  const { publicKey, signMessage } = useWallet();
+  const qc = useQueryClient();
+  return async (id: string, action: DebateModAction) => {
+    if (!publicKey || !signMessage)
+      return void toast.error("Connect a wallet that can sign messages");
     try {
-      setHidden(new Set(JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? "[]") as string[]));
-    } catch {
-      // storage unavailable: nothing hidden
+      const ts = Math.floor(Date.now() / 1000);
+      const sig = await signMessage(new TextEncoder().encode(debateModMessage(action, id, ts)));
+      const res = await fetch("/api/admin/debates", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          signer: publicKey.toBase58(),
+          ts,
+          signature: Buffer.from(sig).toString("base64"),
+          id,
+          action,
+        }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+      await qc.invalidateQueries({ queryKey: KEY });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed");
     }
-  }, []);
-  const hide = (id: string) =>
-    setHidden((prev) => {
-      const next = new Set(prev).add(id);
-      try {
-        localStorage.setItem(HIDDEN_KEY, JSON.stringify([...next].slice(-500)));
-      } catch {
-        // storage unavailable: hidden for this visit only
-      }
-      return next;
-    });
-  return [hidden, hide];
+  };
 }
 
-function Card({ c, onDone }: { c: Candidate; onDone: () => void }) {
-  const intent = `https://x.com/intent/tweet?in_reply_to=${c.id}&text=${encodeURIComponent(c.reply)}`;
+/** Funnel and cost for the last 7 days (counters written by the X bot). */
+function Stats({ q }: { q: Queue }) {
+  const sum = (k: string) => q.stats.reduce((a, d) => a + (d.counts[k] ?? 0), 0);
+  const cost = q.stats.reduce((a, d) => a + d.costUsd.total, 0);
+  const today = q.stats[0];
+  const opened = sum("opened");
+  const reasons = Object.entries(
+    q.stats.reduce<Record<string, number>>((acc, d) => {
+      for (const [k, n] of Object.entries(d.counts))
+        if (k.startsWith("filtered:") || k.startsWith("rejected:")) acc[k] = (acc[k] ?? 0) + n;
+      return acc;
+    }, {}),
+  )
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5);
+  const steps = ["reads", "found", "judged", "kept", "drafted", "opened"] as const;
   return (
-    <div className="border border-line rounded-lg p-[14px] flex flex-col gap-[8px]">
-      <div className="flex flex-wrap items-baseline gap-x-[8px] font-mono text-[11px] text-muted">
-        <a
-          href={`https://x.com/${c.username}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-text-hi hover:text-accent"
-        >
-          @{c.username}
-        </a>
-        <span>{k(c.followers)} followers</span>
-        <span>
-          · {k(c.likes)} likes · {k(c.replies)} replies · {ago(c.createdAt)}
-        </span>
-        {c.category && <span className="text-accent">{categoryLabel(c.category)}</span>}
+    <div className="border border-line rounded-lg p-[12px] mb-[12px] flex flex-col gap-[6px] font-mono text-[11px] text-text-dim">
+      <div className="flex flex-wrap gap-x-[14px]">
+        <span className="text-text-hi">Last 7 days</span>
+        {steps.map((s) => (
+          <span key={s}>
+            {s} {sum(s)}
+          </span>
+        ))}
       </div>
-      <p className="text-[13px] text-text leading-[1.5] line-clamp-4 whitespace-pre-line">
-        {c.text}
-      </p>
-      <p className="text-[12px] text-text-dim">
-        Market: <span className="text-text-hi">{c.question}</span>
-      </p>
-      <div className="flex flex-wrap items-center gap-[10px]">
-        <a
-          href={intent}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={onDone}
-          className="px-[12px] py-[6px] rounded-md bg-accent text-bg font-mono text-[12px] font-medium hover:brightness-110"
-        >
-          Reply on X: {c.reply}
-        </a>
-        <a
-          href={c.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="font-mono text-[12px] text-muted hover:text-text-hi"
-        >
-          Open post ↗
-        </a>
-        <button
-          onClick={onDone}
-          className="ml-auto font-mono text-[12px] text-muted hover:text-text-hi cursor-pointer"
-        >
-          Skip
-        </button>
+      <div className="flex flex-wrap gap-x-[14px]">
+        <span>cost ${cost.toFixed(2)}</span>
+        <span>
+          today ${today?.costUsd.total.toFixed(2) ?? "0.00"} ({today?.counts.reads ?? 0} reads)
+        </span>
+        <span>per opened market {opened ? `$${(cost / opened).toFixed(2)}` : "–"}</span>
+        <span>instant bet? replies {sum("instant_reply")}</span>
+      </div>
+      {reasons.length > 0 && (
+        <div className="text-muted">
+          top drops:{" "}
+          {reasons.map(([k, n]) => `${k.replace(/^(filtered|rejected):/, "")} ${n}`).join(" · ")}
+        </div>
+      )}
+      <div className="text-muted">
+        feed {q.feedEnabled ? "on" : "off (DEBATE_FEED_ENABLED)"} · auto-publish{" "}
+        {q.autoPublish ? "on" : "off: every card needs approval"}
       </div>
     </div>
   );
 }
 
+function Actions({ c, act }: { c: AdminDebate; act: (a: DebateModAction) => void }) {
+  const btn =
+    "font-mono text-[11px] px-[8px] py-[4px] rounded border border-line hover:border-accent cursor-pointer";
+  const reply = c.draft
+    ? `https://x.com/intent/tweet?in_reply_to=${c.repPostId}&text=${encodeURIComponent(`${BOT} bet? by ${shortDate(c.draft.deadline)}`)}`
+    : null;
+  return (
+    <div className="flex flex-wrap items-center gap-[6px]">
+      {c.draft && c.mod !== "approved" && (
+        <button className={btn} onClick={() => act("approve")}>
+          Approve
+        </button>
+      )}
+      {c.draft && c.mod !== "pinned" && (
+        <button className={btn} onClick={() => act("pin")}>
+          Pin
+        </button>
+      )}
+      {c.mod !== "hidden" && (
+        <button className={btn} onClick={() => act("hide")}>
+          Hide
+        </button>
+      )}
+      {c.mod && (
+        <button className={btn} onClick={() => act("clear")}>
+          Reset
+        </button>
+      )}
+      <a
+        href={`https://x.com/i/status/${c.repPostId}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="font-mono text-[11px] text-muted hover:text-text-hi"
+      >
+        Post ↗
+      </a>
+      {reply && (
+        <a
+          href={reply}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-mono text-[11px] text-muted hover:text-text-hi"
+          title="A reply from your own account; the bot answers with the drafted terms"
+        >
+          Reply on X yourself ↗
+        </a>
+      )}
+      {c.vaultId !== null && (
+        <a href={`/bet/${c.vaultId}`} className="font-mono text-[11px] text-accent">
+          Bet #{c.vaultId}
+        </a>
+      )}
+    </div>
+  );
+}
+
+function Row({ c, act }: { c: AdminDebate; act: (a: DebateModAction) => void }) {
+  const rep = c.posts.find((p) => p.id === c.repPostId) ?? c.posts[0];
+  return (
+    <div className="border border-line rounded-lg p-[12px] flex flex-col gap-[6px]">
+      <div className="flex flex-wrap gap-x-[8px] font-mono text-[11px] text-muted">
+        <span className={c.status === "drafted" ? "text-accent" : ""}>{c.status}</span>
+        {c.mod && <span className="text-text-hi">{c.mod}</span>}
+        {c.optedOut && <span className="text-red-400">author opted out</span>}
+        {c.category && <span>{categoryLabel(c.category)}</span>}
+        <span>score {c.score.toFixed(3)}</span>
+        <span>
+          resolv {c.cls.resolvability.toFixed(2)} · interest {c.cls.interest.toFixed(2)}
+        </span>
+        {rep && (
+          <span>
+            {rep.followerBucket} followers · {rep.metrics.replies} replies · {rep.metrics.quotes}{" "}
+            quotes
+          </span>
+        )}
+        {c.posts.some((p) => p.betHit) && <span className="text-accent">bet? hit</span>}
+        {c.posts.length > 1 && <span>+{c.posts.length - 1} similar</span>}
+      </div>
+      {rep?.text && (
+        <p className="text-[12px] text-text leading-[1.5] line-clamp-3 whitespace-pre-line">
+          {rep.text}
+        </p>
+      )}
+      <p className="text-[12px] text-text-dim">
+        Claim: <span className="text-text-hi">{c.claim}</span>
+      </p>
+      {c.draft && (
+        <p className="text-[12px] text-text-dim">
+          Market: <span className="text-text-hi">{c.draft.question}</span> · {c.draft.deadline} —{" "}
+          {c.draft.rules}
+        </p>
+      )}
+      {c.cls.adminNote && <p className="text-[11px] text-muted">Note: {c.cls.adminNote}</p>}
+      {c.reason && <p className="text-[11px] text-muted">Why: {c.reason}</p>}
+      <Actions c={c} act={act} />
+    </div>
+  );
+}
+
 /**
- * Admin-only: fresh arguments on X that would make good bets (found every few
- * hours by the X bot). "Reply on X" opens X's composer as a reply from YOUR
- * account with the bet? already filled in — a person posts it, not the bot.
+ * Admin: the debate finder's queue. Drafted cards need Approve (or Pin) to
+ * appear on /debates while auto-publish is off; Hide removes one everywhere.
  */
 export function DebateFinder() {
-  const { publicKey } = useWallet();
-  const [hidden, hide] = useHidden();
+  const [showAll, setShowAll] = useState(false);
+  const moderate = useModerate();
   const { data } = useQuery({
-    queryKey: ["finder"],
-    queryFn: async (): Promise<{ updatedAt: number | null; items: Candidate[] }> =>
-      (await fetch("/api/finder")).json(),
+    queryKey: KEY,
+    queryFn: async (): Promise<Queue> => (await fetch("/api/admin/debates")).json(),
     refetchInterval: 5 * 60_000,
   });
-  if (!publicKey || !categoryAdmins(FEATURED_AUTHORITIES).has(publicKey.toBase58())) return null;
-  const items = (data?.items ?? []).filter((c) => !hidden.has(c.id));
+  if (!data) return <p className="text-[12px] text-muted font-mono">Loading…</p>;
+  const items = data.items.filter((c) => showAll || (c.status === "drafted" && c.mod !== "hidden"));
   return (
     <section>
+      <Stats q={data} />
+      <label className="flex items-center gap-[6px] font-mono text-[11px] text-muted mb-[10px]">
+        <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
+        Show judged-only and hidden too ({data.items.length})
+      </label>
       {!items.length ? (
         <p className="text-[12px] text-muted font-mono">
-          Nothing new right now. Check back in a few hours.
+          Nothing drafted right now. The finder sweeps a few times a day.
         </p>
       ) : (
         <div className="space-y-[10px]">
-          {items.slice(0, 30).map((c) => (
-            <Card key={c.id} c={c} onDone={() => hide(c.id)} />
+          {items.slice(0, 50).map((c) => (
+            <Row key={c.id} c={c} act={(a) => moderate(c.id, a)} />
           ))}
         </div>
       )}

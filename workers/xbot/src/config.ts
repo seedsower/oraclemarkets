@@ -23,7 +23,7 @@ import type { OAuth1Keys } from "./oauth1";
 import type { ClaudeConfig } from "./claude";
 import type { ArtConfig } from "./art";
 import type { CustodyConfig } from "./custody";
-import { DEFAULT_QUERIES, type FinderConfig } from "./finder";
+import type { DebateConfig } from "./debates";
 import { parseMasterKey } from "./wallets";
 
 /** Opening bets from X (Bet Vault v2). null → `bet?` replies "not enabled". */
@@ -110,18 +110,27 @@ function custodyConfig(e: NodeJS.ProcessEnv, bets: BetsConfig | null): CustodyCo
   };
 }
 
-/** Debate finder (finder.ts): needs Claude + X; XBOT_FINDER=false turns it off. */
-function finderConfig(e: NodeJS.ProcessEnv): FinderConfig | null {
-  if (!e.ANTHROPIC_API_KEY || e.XBOT_FINDER === "false") return null;
-  const queries = (e.XBOT_FINDER_QUERIES ?? "")
-    .split("||")
-    .map((q) => q.trim())
-    .filter(Boolean);
+/** Debate finder (debates.ts): needs Claude + X; DEBATE_FINDER_ENABLED=false turns it off. */
+function debatesConfig(e: NodeJS.ProcessEnv): DebateConfig | null {
+  if (!e.ANTHROPIC_API_KEY || e.DEBATE_FINDER_ENABLED === "false") return null;
+  const int = (k: string, d: number) => Math.floor(num(k, d));
   return {
-    everyMin: num("XBOT_FINDER_EVERY_MIN", 180),
-    perRun: Math.floor(num("XBOT_FINDER_PER_RUN", 25)),
-    perDay: Math.floor(num("XBOT_FINDER_CLAUDE_PER_DAY", 20)),
-    queries: queries.length ? queries : DEFAULT_QUERIES,
+    sweepMinutes: num("DEBATE_SWEEP_MINUTES", 240),
+    readsPerDay: int("DEBATE_X_READS_DAILY_MAX", 50),
+    classifyPerDay: int("DEBATE_CLASSIFY_DAILY_MAX", 50),
+    draftPerDay: int("DEBATE_DRAFT_DAILY_MAX", 20),
+    draftsPerPass: int("DEBATE_DRAFTS_PER_PASS", 3),
+    classifyModel: e.DEBATE_CLASSIFY_MODEL || "claude-haiku-5-5",
+    draftModel: e.DEBATE_DRAFT_MODEL || "claude-sonnet-5-5",
+    filter: {
+      minFollowers: int("DEBATE_MIN_AUTHOR_FOLLOWERS", 10_000),
+      minReplies: int("DEBATE_MIN_REPLIES", 20),
+      minQuotes: int("DEBATE_MIN_QUOTES", 5),
+      maxAgeHours: num("DEBATE_MAX_AGE_HOURS", 48),
+    },
+    minResolvability: Math.min(1, num("DEBATE_MIN_RESOLVABILITY", 0.6)),
+    draftMaxDays: Math.min(29, int("DEBATE_DRAFT_MAX_DAYS", 29)),
+    commitMinutes: int("DEBATE_COMMIT_MINUTES", 120),
   };
 }
 
@@ -191,7 +200,7 @@ export interface XbotConfig {
   claude: ClaudeConfig | null;
   art: ArtConfig | null;
   custody: CustodyConfig | null;
-  finder: FinderConfig | null;
+  debates: DebateConfig | null;
 }
 
 export function loadConfig(): XbotConfig {
@@ -213,7 +222,7 @@ export function loadConfig(): XbotConfig {
     x,
     bets,
     custody: custodyConfig(process.env, bets),
-    finder: finderConfig(process.env),
+    debates: debatesConfig(process.env),
     claude: claudeConfig(process.env),
     art: artConfig(process.env),
     prices: {

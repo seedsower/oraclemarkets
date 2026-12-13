@@ -37,11 +37,54 @@ const API_URL = "https://api.anthropic.com/v1/messages";
 const CATEGORIES = [...CATEGORY_SLUGS];
 
 /** One tool call → its input object. Throws on HTTP errors or a missing tool block. */
-export async function callTool(
-  c: ClaudeConfig,
-  req: { model: string; system: string; user: string; tool: Tool; maxTokens?: number },
-  f: Fetch = fetch,
-): Promise<Json> {
+/** Tokens and server web searches one call used (for cost tracking). */
+export interface ClaudeUsage {
+  input: number;
+  output: number;
+  cacheRead: number;
+  searches: number;
+}
+
+export interface ToolRequest {
+  model: string;
+  system: string;
+  user: string;
+  tool: Tool;
+  maxTokens?: number;
+  temperature?: number;
+  /** Server tools (e.g. web search) offered next to the answer tool. */
+  serverTools?: Json[];
+  /** Mark the system prompt cacheable (long, repeated prompts). */
+  cacheSystem?: boolean;
+  onUsage?: (u: ClaudeUsage) => void;
+}
+
+type UsageBody = {
+  input_tokens?: number;
+  output_tokens?: number;
+  cache_read_input_tokens?: number;
+  cache_creation_input_tokens?: number;
+  server_tool_use?: { web_search_requests?: number };
+};
+
+function requestBody(req: ToolRequest): Json {
+  const system = `${req.system}\nAlways answer by calling the ${req.tool.name} tool, never in text.`;
+  return {
+    model: req.model,
+    max_tokens: req.maxTokens ?? 1024,
+    ...(req.temperature !== undefined ? { temperature: req.temperature } : {}),
+    // Some models (e.g. Sonnet 5.5) reject a forced tool_choice, so ask in the
+    // prompt instead; a text-only answer throws below → the rules (fail-open).
+    system: req.cacheSystem
+      ? [{ type: "text", text: system, cache_control: { type: "ephemeral" } }]
+      : system,
+    messages: [{ role: "user", content: req.user }],
+    tools: [...(req.serverTools ?? []), req.tool],
+    tool_choice: { type: "auto" },
+  };
+}
+
+export async function callTool(c: ClaudeConfig, req: ToolRequest, f: Fetch = fetch): Promise<Json> {
   const res = await f(API_URL, {
     method: "POST",
     headers: {
@@ -49,22 +92,21 @@ export async function callTool(
       "anthropic-version": "2023-06-01",
       "content-type": "application/json",
     },
-    body: JSON.stringify({
-      model: req.model,
-      max_tokens: req.maxTokens ?? 1024,
-      // Some models (e.g. Sonnet 5.5) reject a forced tool_choice, so ask in the
-      // prompt instead; a text-only answer throws below → the rules (fail-open).
-      system: `${req.system}\nAlways answer by calling the ${req.tool.name} tool, never in text.`,
-      messages: [{ role: "user", content: req.user }],
-      tools: [req.tool],
-      tool_choice: { type: "auto" },
-    }),
+    body: JSON.stringify(requestBody(req)),
     signal: AbortSignal.timeout(c.timeoutMs),
   });
   if (!res.ok) throw new Error(`claude ${res.status}: ${(await res.text()).slice(0, 200)}`);
   const body = (await res.json()) as {
     content?: { type: string; name?: string; input?: unknown }[];
+    usage?: UsageBody;
   };
+  const u = body.usage;
+  req.onUsage?.({
+    input: (u?.input_tokens ?? 0) + (u?.cache_creation_input_tokens ?? 0),
+    output: u?.output_tokens ?? 0,
+    cacheRead: u?.cache_read_input_tokens ?? 0,
+    searches: u?.server_tool_use?.web_search_requests ?? 0,
+  });
   const block = body.content?.find((b) => b.type === "tool_use" && b.name === req.tool.name);
   if (!block?.input || typeof block.input !== "object") throw new Error("claude: no tool output");
   return block.input as Json;
@@ -231,11 +273,13 @@ export class Claude {
     );
   }
 
+  /** True while the daily counter `budget.key` is under `budget.perDay`. */
+  async hasBudget(budget: { key: string; perDay: number }): Promise<boolean> {
+    return (await this.counter.count(budget.key)) < budget.perDay;
+  }
+
   /** One tool call under a daily budget (a Redis counter); null when over it or on any error. */
-  async tool(
-    req: { model: string; system: string; user: string; tool: Tool; maxTokens?: number },
-    budget: { key: string; perDay: number },
-  ): Promise<Json | null> {
+  async tool(req: ToolRequest, budget: { key: string; perDay: number }): Promise<Json | null> {
     if ((await this.counter.count(budget.key)) >= budget.perDay) {
       log.warn("claude daily cap reached", { budget: budget.key, perDay: budget.perDay });
       return null;

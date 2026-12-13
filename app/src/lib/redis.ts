@@ -28,7 +28,11 @@ export interface KvStore {
   hset(key: string, field: string, value: string): Promise<void>;
   hgetall(key: string): Promise<Record<string, string>>;
   hget(key: string, field: string): Promise<string | null>;
+  hdel(key: string, field: string): Promise<void>;
   smembers(key: string): Promise<string[]>;
+  sadd(key: string, member: string): Promise<void>;
+  sismember(key: string, member: string): Promise<boolean>;
+  lpush(key: string, value: string): Promise<void>;
   lrange(key: string, start: number, stop: number): Promise<string[]>;
 }
 
@@ -116,7 +120,11 @@ function ioredisStore(): KvStore {
     hset: async (k, f, v) => void (await (await ready()).hset(k, f, v)),
     hgetall: async (k) => (await ready()).hgetall(k),
     hget: async (k, f) => (await ready()).hget(k, f),
+    hdel: async (k, f) => void (await (await ready()).hdel(k, f)),
     smembers: async (k) => (await ready()).smembers(k),
+    sadd: async (k, m) => void (await (await ready()).sadd(k, m)),
+    sismember: async (k, m) => (await (await ready()).sismember(k, m)) === 1,
+    lpush: async (k, v) => void (await (await ready()).lpush(k, v)),
     lrange: async (k, a, b) => (await ready()).lrange(k, a, b),
   };
 }
@@ -150,7 +158,11 @@ function upstashStore(url: string, token: string): KvStore {
       const v = await r.hget(k, f);
       return v === null || v === undefined ? null : memberToString(v);
     },
+    hdel: async (k, f) => void (await r.hdel(k, f)),
     smembers: async (k) => ((await r.smembers(k)) ?? []).map(memberToString),
+    sadd: async (k, m) => void (await r.sadd(k, m)),
+    sismember: async (k, m) => toInt(await r.sismember(k, m)) === 1,
+    lpush: async (k, v) => void (await r.lpush(k, v)),
     lrange: async (k, a, b) => ((await r.lrange(k, a, b)) ?? []).map(memberToString),
   };
 }

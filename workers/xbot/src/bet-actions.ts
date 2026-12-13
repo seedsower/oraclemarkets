@@ -6,6 +6,7 @@ import { log, errMsg } from "./log";
 import type { Store } from "./store";
 import type { Mention } from "./xapi";
 import type { Claude } from "./claude";
+import { draftForPost } from "./debate-reuse";
 import { stakeOnOpen, type MoneyCtx } from "./money";
 import { stakeInBet } from "./money-commands";
 import {
@@ -35,7 +36,7 @@ export interface BetCtx {
 }
 
 /** Daily limits + a SOL floor so the hot wallet can't be drained by spam. */
-async function capacity(ctx: BetCtx, b: BetsConfig, userId: string): Promise<string | null> {
+export async function capacity(ctx: BetCtx, b: BetsConfig, userId: string): Promise<string | null> {
   if ((await ctx.store.count("xbot:bets")) >= b.perDay) return BETS_BUSY_REPLY;
   if ((await ctx.store.count(`xbot:bets:user:${userId}`)) >= b.perUserPerDay) {
     return "You've opened your bets for today. Try again tomorrow.";
@@ -90,9 +91,10 @@ async function openBetFor(ctx: BetCtx, m: Mention, cmd: BetCmd): Promise<string 
     log.info("bet not opened", { by: m.username, reason: busy });
     return busy;
   }
-  const refined = ctx.claude
-    ? await ctx.claude.refineBet(planned.question, planned.deadline)
-    : null;
+  // A take the debate finder already drafted: reuse its terms (instant reply).
+  const reused = await draftForPost(ctx, planned.sourceId, planned.deadline).catch(() => null);
+  const refined =
+    reused ?? (ctx.claude ? await ctx.claude.refineBet(planned.question, planned.deadline) : null);
   if (refined && !refined.allowed) {
     log.info("bet refused", { by: m.username, take: planned.question.slice(0, 80) });
     return BET_REFUSED_REPLY;

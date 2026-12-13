@@ -269,20 +269,49 @@ resolution key. The bet's resolver (your admin wallet) sees the status in
 
 Confirming resolves and settles; X-wallet winners are then paid automatically.
 
-## Debate finder (growth, for humans)
+## Debate finder (Debates on X)
 
-Every `XBOT_FINDER_EVERY_MIN` (180) minutes the bot runs one X recent search
-(rotating through `DEFAULT_QUERIES` in `finder.ts`, or `XBOT_FINDER_QUERIES`
-separated by `||`), reading `XBOT_FINDER_PER_RUN` (25) posts. It skips posts
-whose authors limit replies, posts with almost no engagement, and ones already
-seen; Claude keeps the settleable claims and drafts a question, a deadline 1–29
-days out (bets run ≤ 30 days) and a category. The top 100 from the last 3 days
-show in `/admin` → **Debate finder** (admin wallets only) with **Reply on X**,
-which opens X's composer as a reply from _your_ account with
-`@bot bet? by <date>` filled in.
+Finds live disagreements on X about checkable future outcomes and drafts each
+as a market (`debates.ts`; queries in `debate-queries.ts`). **Read-only on X**:
+the bot never replies to, quotes, likes or mentions a found post or its author.
 
-The bot never replies to these people itself: X's automation rules forbid
-unsolicited automated replies, and breaking them would get the account
-suspended. Cost: ~200 post reads/day at the defaults (see the `x api usage` log
-line), plus one Claude call per run (`XBOT_FINDER_CLAUDE_PER_DAY`, 20).
-`XBOT_FINDER=false` turns it off.
+Each sweep (every `DEBATE_SWEEP_MINUTES`, 240) runs one recent search, alternating
+"bet?" replies that didn't tag us (it then reads the thread's root post, the
+take) with topic queries (crypto, sports, tech, finance, culture, politics). Then:
+
+1. **Code filter, no Claude:** posts already seen, non-English, older than 48 h,
+   opted-out authors, authors under `DEBATE_MIN_AUTHOR_FOLLOWERS` (10,000), a
+   sensitive-term blocklist, near-duplicates, and quiet posts (replies <
+   `DEBATE_MIN_REPLIES` 20 and quotes < 5, unless it's a "bet?" hit).
+2. **Judge:** `claude-haiku-5-5`, one post per request, temperature 0, post text
+   in untrusted-data tags; the schema has `is_debate`, `is_future_checkable`, a
+   neutral `canonical_claim`, YES/NO meanings, source type, category (of the
+   claim, never the author), policy flags, resolvability and interest. Invalid
+   answers get one retry. Flagged, non-debate or uncheckable posts are dropped.
+3. **Cluster and rank:** same normalized claim or trigram similarity ≥ 0.6 in a
+   category → one card; score = interest × resolvability × freshness × velocity,
+   ×1.5 for "bet?" hits.
+4. **Draft:** the best (resolvability ≥ 0.6, `DEBATE_DRAFTS_PER_PASS` 3 per pass,
+   `DEBATE_DRAFT_DAILY_MAX` 20 a day) with `claude-sonnet-5-5` + web search, which
+   also drops claims that are already decided. Deadline 1–29 days out.
+5. **Sync, hourly:** cards expire 48 h after the post or at the deadline; posts
+   deleted, protected (X's free oEmbed answers 404, no API credits) or opted out
+   leave the card.
+
+Moderators approve or pin cards in `/admin` → **Debates on X**; they show on
+`/debates` and the home page when the app has `DEBATE_FEED_ENABLED=true`
+(`DEBATE_AUTO_PUBLISH=true` later skips approval for unflagged cards with
+resolvability ≥ 0.7). **Open this market** (signed in with X) queues a request;
+this bot opens a Bet Vault with the drafted terms (`DEBATE_COMMIT_MINUTES` 120 of
+staking) and stakes the caller's side from their X wallet. No taker → refunds.
+A `@bot bet?` under a drafted post reuses its terms when the deadline matches.
+Authors opt out at `/debates/opt-out`.
+
+**Stored** (Redis `debates:*`, see `debate-store.ts`): post ids, author ids (only
+for opt-outs), a follower bucket, a metrics snapshot, the claim and draft. No
+usernames, nothing about authors' views; everything expires after 7 days.
+
+**Budgets:** `DEBATE_X_READS_DAILY_MAX` (50 posts/day, about $0.25 at $0.005 a
+read), `DEBATE_CLASSIFY_DAILY_MAX` (50), `DEBATE_DRAFT_DAILY_MAX` (20). Daily
+reads, tokens and cost show in `/admin`. `DEBATE_FINDER_ENABLED=false` turns it
+off; `DEBATE_CLASSIFY_MODEL` / `DEBATE_DRAFT_MODEL` override the models.

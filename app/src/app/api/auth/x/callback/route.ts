@@ -3,6 +3,7 @@ import {
   accessToken,
   sign,
   verify,
+  safeNext,
   SESSION_COOKIE,
   SESSION_SECS,
   TEMP_COOKIE,
@@ -20,7 +21,7 @@ export async function GET(req: NextRequest) {
     return res;
   };
   if (q.get("denied")) return fail("denied");
-  const tmp = verify<{ key: string; secret: string; exp: number }>(
+  const tmp = verify<{ key: string; secret: string; exp: number; next?: string }>(
     req.cookies.get(TEMP_COOKIE)?.value,
   );
   const token = q.get("oauth_token");
@@ -29,7 +30,7 @@ export async function GET(req: NextRequest) {
     return fail("expired");
   try {
     const who = await accessToken(tmp, verifier);
-    const res = NextResponse.redirect(`${SITE_URL}/wallet`);
+    const res = NextResponse.redirect(`${SITE_URL}${safeNext(tmp.next)}`);
     res.cookies.delete({ name: TEMP_COOKIE, path: "/api/auth/x" });
     res.cookies.set(
       SESSION_COOKIE,

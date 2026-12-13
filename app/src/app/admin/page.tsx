@@ -214,11 +214,11 @@ function XSection({ finder }: { finder: boolean }) {
         <XProposals />
       </SubBlock>
       {finder && (
-        <SubBlock title="Debate finder" hint="refreshed every few hours">
+        <SubBlock title="Debates on X" hint="found a few times a day">
           <p className="text-[13px] leading-[1.55] text-text-dim mb-[12px]">
-            &quot;Reply on X&quot; opens a reply from your own account with the bet already written.
-            Post it and the bot opens the market. Replied or skipped posts are hidden in this
-            browser.
+            Arguments on X about checkable outcomes, judged and drafted as markets. Approve or pin a
+            card to show it on /debates (signed with your wallet). The bot never replies to these
+            posts; &quot;Reply on X yourself&quot; opens a reply from your own account.
           </p>
           <DebateFinder />
         </SubBlock>

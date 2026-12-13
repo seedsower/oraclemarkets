@@ -154,6 +154,12 @@ export interface FoundPost {
   createdAt: string;
   /** "everyone" when anyone can reply (the finder skips the rest). */
   replySettings: string;
+  quotes: number;
+  /** Thread root (equals id for a root post). */
+  conversationId: string;
+  lang: string;
+  /** Id of the post this one replies to, if it's a reply. */
+  inReplyToId: string | null;
 }
 
 interface RawFound {
@@ -162,7 +168,44 @@ interface RawFound {
   author_id?: string;
   created_at?: string;
   reply_settings?: string;
-  public_metrics?: { like_count?: number; reply_count?: number; retweet_count?: number };
+  conversation_id?: string;
+  lang?: string;
+  referenced_tweets?: { type: string; id: string }[];
+  public_metrics?: {
+    like_count?: number;
+    reply_count?: number;
+    retweet_count?: number;
+    quote_count?: number;
+  };
+}
+
+type FoundUser = { id: string; username: string; public_metrics?: { followers_count?: number } };
+type FoundBody = { data?: RawFound[]; includes?: { users?: FoundUser[] } };
+
+const FOUND_FIELDS =
+  "created_at,public_metrics,author_id,reply_settings,conversation_id,lang,referenced_tweets";
+
+function toFound(body: FoundBody): FoundPost[] {
+  const users = new Map((body.includes?.users ?? []).map((u) => [u.id, u]));
+  return (body.data ?? []).map((t) => {
+    const u = users.get(t.author_id ?? "");
+    return {
+      id: t.id,
+      text: t.text,
+      authorId: t.author_id ?? "",
+      username: u?.username ?? "",
+      followers: u?.public_metrics?.followers_count ?? 0,
+      likes: t.public_metrics?.like_count ?? 0,
+      replies: t.public_metrics?.reply_count ?? 0,
+      reposts: t.public_metrics?.retweet_count ?? 0,
+      quotes: t.public_metrics?.quote_count ?? 0,
+      createdAt: t.created_at ?? "",
+      replySettings: t.reply_settings ?? "everyone",
+      conversationId: t.conversation_id ?? t.id,
+      lang: t.lang ?? "",
+      inReplyToId: t.referenced_tweets?.find((r) => r.type === "replied_to")?.id ?? null,
+    };
+  });
 }
 
 /** X API v2 client for the bot account (mentions in, replies out). */
@@ -230,34 +273,30 @@ export class XApi implements MentionSource {
       sort_order: "relevancy",
       expansions: "author_id",
       "user.fields": "username,public_metrics",
-      [this.fieldsParam]: "created_at,public_metrics,author_id,reply_settings",
+      [this.fieldsParam]: FOUND_FIELDS,
     });
     const res = await this.call(`/tweets/search/recent?${q}`);
-    const body = (await res.json().catch(() => ({}))) as {
-      data?: RawFound[];
-      includes?: {
-        users?: { id: string; username: string; public_metrics?: { followers_count?: number } }[];
-      };
-    };
+    const body = (await res.json().catch(() => ({}))) as FoundBody;
     if (!res.ok) throw new Error(`search ${res.status}: ${JSON.stringify(body).slice(0, 200)}`);
-    const users = new Map((body.includes?.users ?? []).map((u) => [u.id, u]));
     await this.store.usage("posts_read", body.data?.length ?? 0);
     await this.store.usage("searches");
-    return (body.data ?? []).map((t) => {
-      const u = users.get(t.author_id ?? "");
-      return {
-        id: t.id,
-        text: t.text,
-        authorId: t.author_id ?? "",
-        username: u?.username ?? "",
-        followers: u?.public_metrics?.followers_count ?? 0,
-        likes: t.public_metrics?.like_count ?? 0,
-        replies: t.public_metrics?.reply_count ?? 0,
-        reposts: t.public_metrics?.retweet_count ?? 0,
-        createdAt: t.created_at ?? "",
-        replySettings: t.reply_settings ?? "everyone",
-      };
+    return toFound(body);
+  }
+
+  /** Posts by id (≤ 100), same shape as search; deleted / protected ones are simply absent. */
+  async lookupPosts(ids: string[]): Promise<FoundPost[]> {
+    if (!ids.length) return [];
+    const q = new URLSearchParams({
+      ids: ids.slice(0, 100).join(","),
+      expansions: "author_id",
+      "user.fields": "username,public_metrics",
+      [this.fieldsParam]: FOUND_FIELDS,
     });
+    const res = await this.call(`/tweets?${q}`);
+    const body = (await res.json().catch(() => ({}))) as FoundBody;
+    if (!res.ok) throw new Error(`lookup ${res.status}: ${JSON.stringify(body).slice(0, 200)}`);
+    await this.store.usage("posts_read", body.data?.length ?? 0);
+    return toFound(body);
   }
 
   async fetchMentions(sinceId: string | null) {
