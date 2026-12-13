@@ -35,6 +35,8 @@ export const DK = {
   last: "debates:last",
   lastSync: "debates:last_sync",
   sweeps: "debates:sweeps",
+  /** Newest post id a query has returned (its next search starts after it). */
+  since: (queryId: string) => `debates:since:${queryId}`,
   lock: "debates:lock",
 };
 

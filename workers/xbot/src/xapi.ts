@@ -264,12 +264,18 @@ export class XApi implements MentionSource {
     return body;
   }
 
-  /** Recent search (last 7 days), most relevant first. Reads count toward the cost log. */
-  async searchRecent(query: string, max: number, startTime: string): Promise<FoundPost[]> {
+  /** Recent search (last 7 days), most relevant first; `sinceId` skips posts already read. Reads count toward the cost log. */
+  async searchRecent(
+    query: string,
+    max: number,
+    startTime: string,
+    sinceId: string | null = null,
+  ): Promise<FoundPost[]> {
     const q = new URLSearchParams({
       query,
       max_results: String(Math.min(100, Math.max(10, max))),
-      start_time: startTime,
+      // since_id = only posts newer than the last run of this query (no re-reads).
+      ...(sinceId ? { since_id: sinceId } : { start_time: startTime }),
       sort_order: "relevancy",
       expansions: "author_id",
       "user.fields": "username,public_metrics",

@@ -192,11 +192,17 @@ export function draftSystem(today: string, earliest: string, latest: string): st
 const DAY = 86_400_000;
 const ymd = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
-/** Validated draft (deadline inside the bet window), "drop:<reason>", or null when unusable. */
+export const QUESTION_MAX_BYTES = 64;
+/** toDraft's answer when the question doesn't fit on-chain (draftMarket retries once). */
+export const TOO_LONG = "too_long";
+
+/** Validated draft (deadline inside the bet window), "drop:<reason>", TOO_LONG, or null when unusable. */
 export function toDraft(out: Json | null, now: number, maxDays: number): Draft | string | null {
   if (!out || typeof out.ok !== "boolean") return null;
   if (!out.ok) return `drop:${str(out.drop_reason, 120) || "unsuitable"}`;
-  const question = clipBytes(str(out.question, 90));
+  // On-chain names are ≤ 64 bytes: too long → ask again, never clip mid-word.
+  const question = str(out.question, 200);
+  if (Buffer.byteLength(question, "utf8") > QUESTION_MAX_BYTES) return TOO_LONG;
   const deadline = isoDate(out.deadline);
   const yesMeans = str(out.yes_means, 300);
   const noMeans = str(out.no_means, 300);
@@ -235,18 +241,28 @@ export async function draftMarket(
   ]
     .filter(Boolean)
     .join("\n");
-  const out = await claude.tool(
-    {
-      model: m.draft,
-      system: draftSystem(ymd(now), ymd(now + DAY), ymd(now + maxDays * DAY)),
-      user,
-      tool: DRAFT_TOOL,
-      maxTokens: 2000,
-      serverTools: [WEB_SEARCH_TOOL],
-      cacheSystem: true,
-      onUsage: (u) => m.onUsage(m.draft, u),
-    },
-    { key: "debates:draft", perDay: m.draftPerDay },
+  const ask = async (extra: string) =>
+    toDraft(
+      await claude.tool(
+        {
+          model: m.draft,
+          system: draftSystem(ymd(now), ymd(now + DAY), ymd(now + maxDays * DAY)),
+          user: user + extra,
+          tool: DRAFT_TOOL,
+          maxTokens: 2000,
+          serverTools: [WEB_SEARCH_TOOL],
+          cacheSystem: true,
+          onUsage: (u) => m.onUsage(m.draft, u),
+        },
+        { key: "debates:draft", perDay: m.draftPerDay },
+      ),
+      now,
+      maxDays,
+    );
+  const first = await ask("");
+  if (first !== TOO_LONG) return first;
+  const second = await ask(
+    `\nYour last question was too long. Keep question under ${QUESTION_MAX_BYTES - 4} characters, still ending with the date (e.g. 'Farm Bill signed by Dec 31?').`,
   );
-  return toDraft(out, now, maxDays);
+  return second === TOO_LONG ? null : second;
 }

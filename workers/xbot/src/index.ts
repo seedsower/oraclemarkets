@@ -29,7 +29,7 @@ import type { MoneyCtx } from "./money";
 import { payoutPass } from "./payouts";
 import { leaderboardPass } from "./leaderboard";
 import { indexTrades } from "./trades-index";
-import { debatesPass } from "./debates";
+import { debatesPass, redraftClipped } from "./debates";
 import { debateOpenPass } from "./debate-open";
 import { announcePass } from "./announce";
 import { Wallets } from "./wallets";
@@ -246,6 +246,8 @@ async function main(): Promise<void> {
     .del("finder:list", "finder:seen", "finder:last", "finder:qi")
     .catch(() => 0);
   if (dropped) log.info("removed old finder keys", { keys: dropped });
+  const redraft = cfg.debates ? await redraftClipped(store.redis).catch(() => 0) : 0;
+  if (redraft) log.info("debates: redrafting clipped questions", { cards: redraft });
   const dusk = await makeDusk(money);
   const ctx: BotCtx | null = made ? { cfg, store, betClient, claude, money, dusk, ...made } : null;
   let stopping = false;

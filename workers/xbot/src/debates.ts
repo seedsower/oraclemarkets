@@ -107,7 +107,14 @@ export async function sweepPass(ctx: DebateCtx): Promise<void> {
   const n = await r.incr(DK.sweeps);
   const q = queryFor(n - 1);
   const since = new Date(now - ctx.cfg.filter.maxAgeHours * HOUR + 60_000).toISOString();
-  const found = await ctx.x.searchRecent(q.q, Math.min(q.cap, left), since);
+  const sinceId = await r.get(DK.since(q.id));
+  const found = await ctx.x.searchRecent(
+    q.q,
+    Math.min(q.cap, left),
+    since,
+    sinceId && postTime(sinceId) > Date.parse(since) ? sinceId : null,
+  );
+  await rememberNewest(ctx, q.id, found);
   await bumpStat(r, "reads", found.length);
   await bumpStat(r, "searches");
   const items =
@@ -131,6 +138,27 @@ export async function sweepPass(ctx: DebateCtx): Promise<void> {
     judged,
     active: pool.length,
   });
+}
+
+/** When an X post id was created (snowflake: ms since X's epoch in the high bits). */
+export const postTime = (id: string) => Number((BigInt(id) >> 22n) + 1288834974657n);
+
+/** X ids are increasing integers: keep the newest per query (6 days; X takes since_id ≤ 7 d old). */
+export function newestId(ids: string[], prev: string | null): string | null {
+  let best = prev;
+  for (const id of ids)
+    if (/^\d+$/.test(id) && (best === null || BigInt(id) > BigInt(best))) best = id;
+  return best;
+}
+
+async function rememberNewest(ctx: DebateCtx, queryId: string, found: FoundPost[]) {
+  const r = ctx.store.redis;
+  const prev = await r.get(DK.since(queryId));
+  const next = newestId(
+    found.map((p) => p.id),
+    prev,
+  );
+  if (next && next !== prev) await r.set(DK.since(queryId), next, "EX", 6 * 86_400);
 }
 
 /**
@@ -330,4 +358,22 @@ export async function syncPass(ctx: DebateCtx, f: typeof fetch = fetch): Promise
     await saveCandidate(r, c, now);
   }
   if (gone) log.info("debates sync", { removedPosts: gone });
+}
+
+/**
+ * Drafts whose question was clipped to fit on-chain (before redrafting on
+ * too-long questions existed) go back to "judged", so the next pass redrafts
+ * them. Moderation (approved / pinned) is kept. Returns how many.
+ */
+export async function redraftClipped(r: DebateCtx["store"]["redis"]): Promise<number> {
+  let n = 0;
+  for (const c of await activeCandidates(r)) {
+    if (c.status !== "drafted" || !c.draft?.question.endsWith("…")) continue;
+    c.status = "judged";
+    c.draft = null;
+    c.draftAttempts = 0;
+    await saveCandidate(r, c);
+    n++;
+  }
+  return n;
 }

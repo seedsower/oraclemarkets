@@ -10,11 +10,14 @@ import {
   similarity,
   topVaried,
 } from "./debate-filter";
-import { classifyUser, toClassification, toDraft } from "./debate-judge";
+import { classifyUser, draftMarket, toClassification, toDraft, TOO_LONG } from "./debate-judge";
 import { queryFor, DEBATE_QUERIES } from "./debate-queries";
 import { DK, activeCandidates, loadCandidate, type Candidate } from "./debate-store";
 import { draftForPost } from "./debate-reuse";
 import {
+  newestId,
+  postTime,
+  redraftClipped,
   applyDraft,
   postGone,
   sweepPass,
@@ -281,4 +284,95 @@ test("bet? under a drafted take reuses its terms when the deadline matches", asy
   assert.equal(await draftForPost(ctx, "1", new Date("2026-12-20T23:59:59Z")), null);
   await redis.hset(DK.mod, c!.id, "hidden");
   assert.equal(await draftForPost(ctx, "1", new Date("2026-12-31T23:59:59Z")), null);
+});
+
+test("a question over 64 bytes is redrafted once, never clipped", async () => {
+  const long = {
+    ok: true,
+    question: "Farm Bill with the pesticide review delay to 2031 signed into law by Dec 31?",
+    yes_means: "a",
+    no_means: "b",
+    source: "Congress.gov",
+    deadline: "2026-12-31",
+  };
+  assert.equal(toDraft(long, NOW, 29), TOO_LONG);
+  const store = fakeStore();
+  const asked: string[] = [];
+  const answers = [long, { ...long, question: "Farm Bill signed by Dec 31?" }];
+  const f = (async (_u: string, init: { body: string }) => {
+    asked.push(JSON.parse(init.body).messages[0].content);
+    return new Response(
+      JSON.stringify({
+        content: [{ type: "tool_use", name: "draft_market", input: answers[asked.length - 1] }],
+      }),
+    );
+  }) as unknown as typeof fetch;
+  const claude = new Claude(
+    { apiKey: "k", model: "m", refineModel: "m", perDay: 9, timeoutMs: 1000 },
+    store,
+    f,
+  );
+  const m = { classify: "h", draft: "s", classifyPerDay: 9, draftPerDay: 9, onUsage: () => {} };
+  const cls = toClassification(goodCls)!;
+  const d = await draftMarket(claude, m, cls, null, { now: Date.now(), maxDays: 29 });
+  assert.ok(d && typeof d === "object");
+  assert.equal(d.question, "Farm Bill signed by Dec 31?");
+  assert.equal(asked.length, 2);
+  assert.match(asked[1]!, /too long/);
+});
+
+test("each query remembers its newest post id; snowflake ids carry their time", () => {
+  assert.equal(newestId(["5", "1999999999999999999", "20"], null), "1999999999999999999");
+  assert.equal(newestId(["5"], "10"), "10");
+  // 2131456124867985449 is a December 2026 post.
+  assert.ok(new Date(postTime("2131456124867985449")).toISOString().startsWith("2026-12"));
+});
+
+test("clipped drafts go back to judged so they're redrafted; moderation is kept", async () => {
+  const { ctx, redis } = ctxWith([goodCls], [post({ id: "1" })]);
+  await sweepPass(ctx);
+  const [c] = await activeCandidates(redis as never);
+  c!.status = "drafted";
+  c!.draft = {
+    question: "Farm Bill with pesticide review delay to 2031 signed by Dec 3…",
+    rules: "",
+    deadline: "2026-12-31",
+    yesMeans: "",
+    noMeans: "",
+    source: "",
+    edgeCases: "",
+    draftedAt: NOW,
+  };
+  await redis.set(DK.cand(c!.id), JSON.stringify(c));
+  await redis.hset(DK.mod, c!.id, "approved");
+  assert.equal(await redraftClipped(redis as never), 1);
+  const after = (await loadCandidate(redis as never, c!.id))!;
+  assert.equal(after.status, "judged");
+  assert.equal(after.draft, null);
+  assert.equal(await redis.hget(DK.mod, c!.id), "approved");
+});
+
+test("the second sweep of a query asks only for posts newer than its last results", async () => {
+  const { ctx, redis } = ctxWith(
+    [goodCls],
+    [post({ id: String(BigInt(Date.now() - 1288834974657) << 22n) })],
+  );
+  const calls: (string | null)[] = [];
+  (ctx.x as unknown as { searchRecent: unknown }).searchRecent = async (
+    _q: string,
+    _m: number,
+    _s: string,
+    sinceId: string | null,
+  ) => {
+    calls.push(sinceId);
+    return [];
+  };
+  await redis.set(DK.since("crypto"), String(BigInt(Date.now() - 1288834974657) << 22n));
+  await sweepPass(ctx);
+  assert.ok(calls[0], "used since_id for a fresh stored id");
+  await redis.set(DK.since("crypto"), "1000");
+  await redis.set(DK.last, "0");
+  await redis.set(DK.sweeps, "1");
+  await sweepPass(ctx);
+  assert.equal(calls[1], null, "an id older than the window falls back to start_time");
 });
