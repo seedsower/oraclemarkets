@@ -51,7 +51,7 @@ function parseJoin(body: string): ChallengeCmd {
   return { kind: "join", side: m[1]!.toLowerCase() as Side, usd: Number(m[2]) };
 }
 
-function parseChallengeBody(m: RegExpMatchArray): ChallengeCmd {
+function parseChallengeBody(m: RegExpMatchArray, now: Date): ChallengeCmd {
   const stake = Number(m[1]);
   const counter = m[2] ? Number(m[2]) : stake;
   let rest = m[3] ?? "";
@@ -74,7 +74,7 @@ function parseChallengeBody(m: RegExpMatchArray): ChallengeCmd {
   if (handles.length > MAX_EXTRA_HANDLES)
     return { kind: "clarify", text: `Up to ${MAX_EXTRA_HANDLES} extra people in a private bet.` };
   // The rest ("by Dec 31 in 30m", or "<question> by <date>") uses the bet parser.
-  const bet = parseCommand(`bet ${rest.replace(/\s+/g, " ").trim()}`);
+  const bet = parseCommand(`bet ${rest.replace(/\s+/g, " ").trim()}`, now);
   const b = bet?.kind === "bet" ? bet : null;
   return {
     kind: "challenge",
@@ -91,10 +91,10 @@ function parseChallengeBody(m: RegExpMatchArray): ChallengeCmd {
 }
 
 /** A challenge-mode command, or null (not one of ours: other parsers take it). */
-export function parseChallenge(body: string): ChallengeCmd | null {
+export function parseChallenge(body: string, now = new Date()): ChallengeCmd | null {
   const t = body.trim();
   if (/^accept\b/i.test(t)) return /^accept[.!]*$/i.test(t) ? { kind: "accept" } : null;
   if (/^join\b/i.test(t)) return parseJoin(t);
   const m = t.match(BET);
-  return m ? parseChallengeBody(m) : null;
+  return m ? parseChallengeBody(m, now) : null;
 }

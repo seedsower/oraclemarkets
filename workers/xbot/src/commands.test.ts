@@ -142,3 +142,12 @@ test("bet: category hashtag (#crypto) is parsed and removed", () => {
   const unknown = parseCommand("@oraclexbot bet? by Oct 20 #memes", now);
   assert.equal(unknown?.kind === "bet" && unknown.category, null);
 });
+
+test("parseDeadline: today's date stays this year; yesterday rolls to next year with its time", () => {
+  const late = new Date("2026-12-14T02:10:00Z");
+  assert.equal(parseDeadline("Dec 14", late)?.toISOString(), "2026-12-14T00:00:00.000Z");
+  assert.equal(parseDeadline("Dec 14 06:00", late)?.toISOString(), "2026-12-14T06:00:00.000Z");
+  assert.equal(parseDeadline("Dec 13", late)?.toISOString(), "2027-12-13T00:00:00.000Z");
+  assert.equal(parseDeadline("Dec 13 18:00", late)?.toISOString(), "2027-12-13T18:00:00.000Z");
+  assert.equal(parseDeadline("Jan 5", late)?.toISOString().slice(0, 10), "2027-01-05");
+});

@@ -140,9 +140,12 @@ export function parseDeadline(raw: string, now = new Date()): Date | null {
   if (/^[a-z]+\.?(\s+\d{4})?$/i.test(cleaned)) {
     d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0));
   }
-  // "Jan 5" written in December means next year.
-  if (!/\d{4}/.test(cleaned) && d.getTime() < now.getTime()) {
-    d = new Date(Date.UTC(d.getUTCFullYear() + 1, d.getUTCMonth(), d.getUTCDate()));
+  // "Jan 5" written in December means next year. Today's date stays this year
+  // (a bare date means the end of that day), so compare the day's end with now.
+  const dayEnd = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1);
+  if (!/\d{4}/.test(cleaned) && dayEnd <= now.getTime()) {
+    d = new Date(d.getTime());
+    d.setUTCFullYear(d.getUTCFullYear() + 1);
   }
   return d;
 }

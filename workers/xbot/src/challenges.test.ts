@@ -23,7 +23,7 @@ const take: Mention = {
   },
 };
 const ch = (body: string) => {
-  const c = parseChallenge(body);
+  const c = parseChallenge(body, new Date(NOW * 1000));
   assert.ok(c && c.kind === "challenge", `parsed: ${body} → ${JSON.stringify(c)}`);
   return c;
 };
@@ -176,4 +176,21 @@ test("feature flag: off by default, allowlist only for listed X ids, true for al
     enabledFor(featureFrom({ CHALLENGES_ENABLED: "true" }, "CHALLENGES_ENABLED"), "3"),
     true,
   );
+});
+
+test("dates: today's date means the end of today, even late in the UTC day", () => {
+  const late = Math.floor(Date.parse("2026-12-14T02:10:00Z") / 1000);
+  const at = (body: string) => {
+    const c = parseChallenge(body, new Date(late * 1000));
+    assert.ok(c && c.kind === "challenge");
+    return planChallenge(c, take, lim, late);
+  };
+  const today = at("bet? $5 by Dec 14 in 10m");
+  assert.ok(typeof today === "object", String(today));
+  assert.equal(today.deadline.toISOString(), "2026-12-14T23:59:59.000Z");
+  assert.equal(today.commitSecs, 600);
+  const timed = at("bet? $5 by Dec 14 06:00 in 10m");
+  assert.ok(typeof timed === "object", String(timed));
+  assert.equal(timed.deadline.toISOString(), "2026-12-14T06:00:00.000Z");
+  assert.match(String(at("bet? $5 by Dec 14 02:20")), /15 minutes/);
 });
