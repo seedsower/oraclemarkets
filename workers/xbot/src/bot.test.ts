@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Keypair, PublicKey } from "@solana/web3.js";
 import type { PmAmmClient } from "@pm-amm/sdk";
+import { helpText, isHelp } from "./help";
 import { handleMention, type BotCtx } from "./bot";
 import { followUpCommand, type PendingBet } from "./betting";
 import type { XbotConfig } from "./config";
@@ -68,6 +69,20 @@ function harness() {
   const ctx: BotCtx = { cfg, store, source, betClient, botUserId: BOT, claude: null, money: null };
   return { ctx, replies, opened };
 }
+
+test("own posts are skipped when the bot's id comes from users/me (X_BOT_USER_ID unset)", async () => {
+  const h = harness();
+  const ctx = { ...h.ctx, cfg: { ...h.ctx.cfg, x: { ...h.ctx.cfg.x!, botUserId: null } } };
+  const own: Mention = {
+    id: "own1",
+    text: 'Challenge on: "Will SOL close above $60 tonight?" Reply "@oraclexbot accept" within 10m',
+    authorId: BOT,
+    username: "oraclexbot",
+    parent: null,
+  };
+  assert.deepEqual(await handleMention(ctx, own), { action: "skipped", reason: "own post" });
+  assert.equal(h.replies.length, 0);
+});
 
 const take = {
   id: "take",
@@ -161,4 +176,31 @@ test("followUpCommand: date, window and hashtag from the answer; question from t
   assert.equal(d.category, "sports");
   assert.equal(followUpCommand("@oraclexbot", p, now).deadline, null);
   assert.equal(followUpCommand("@oraclexbot sometime", p, now).deadline, null);
+});
+
+test("help: plain requests get the explainer; challenge lines only for allowlisted users", async () => {
+  for (const t of ["help", "Help!", "how does this work?", "how do I use this", "what is this?"])
+    assert.ok(isHelp(t), t);
+  for (const t of ["help me pick a market on SOL", "bet? by Dec 31", "how does SOL work"])
+    assert.ok(!isHelp(t), t);
+  const now = new Date("2026-12-21T12:00:00Z");
+  const plain = helpText("https://oraclemarkets.app", false, now);
+  const full = helpText("https://oraclemarkets.app", true, now);
+  assert.match(plain, /bet\? by Jan 4/);
+  assert.doesNotMatch(plain, /challenge/);
+  assert.match(full, /challenge the poster/);
+  for (const t of [plain, full]) {
+    const weighted = t.replace(/https?:\/\/\S+/g, "x".repeat(23)).length;
+    assert.ok(weighted <= 280, `${weighted} chars`);
+  }
+  const { ctx, replies } = harness();
+  const out = await handleMention(ctx, {
+    id: "h1",
+    text: "@oraclexbot help",
+    authorId: "9",
+    username: "newbie",
+    parent: null,
+  });
+  assert.equal(out.action, "replied");
+  assert.match(replies[0]!.text, /Oracle Markets turns takes/);
 });

@@ -23,6 +23,7 @@ import { handleCall, parseCall } from "./calls";
 import { parseChallenge } from "./challenge-commands";
 import { handleChallenge, linkReply } from "./challenges";
 import { enabledFor } from "./features";
+import { helpText, isHelp } from "./help";
 import type { Mention, MentionSource } from "./xapi";
 
 export interface BotCtx {
@@ -131,9 +132,18 @@ async function understand(ctx: BotCtx, m: Mention): Promise<Understood> {
  */
 export async function handleMention(ctx: BotCtx, raw: Mention): Promise<Outcome> {
   if (!(await ctx.store.markSeen(raw.id))) return { action: "skipped", reason: "already handled" };
-  if (ctx.cfg.x && raw.authorId === ctx.cfg.x.botUserId)
-    return { action: "skipped", reason: "own post" };
+  // The id usually comes from users/me at startup (X_BOT_USER_ID unset), so check both.
+  const botId = ctx.botUserId ?? ctx.cfg.x?.botUserId ?? null;
+  if (botId && raw.authorId === botId) return { action: "skipped", reason: "own post" };
   if (/^RT @/i.test(raw.text)) return { action: "skipped", reason: "retweet" };
+  // "help" / "how does this work?": a short explainer (cooldown like other free replies).
+  if (isHelp(stripMentions(raw.text))) {
+    if (!(await ctx.store.takeCooldown(raw.authorId)))
+      return { action: "skipped", reason: "user cooldown" };
+    if (await capReached(ctx)) return { action: "skipped", reason: "daily reply cap" };
+    const challenges = !!ctx.cfg.challenges && enabledFor(ctx.cfg.challenges.feature, raw.authorId);
+    return deliver(ctx, raw, helpText(ctx.cfg.siteUrl, challenges), "help", null);
+  }
   // Challenge mode: "bet? $10", "accept", "join yes $5" (strict grammar; flag per user).
   const ch =
     ctx.cfg.challenges && enabledFor(ctx.cfg.challenges.feature, raw.authorId)
