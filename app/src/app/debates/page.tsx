@@ -8,7 +8,11 @@ export const metadata: Metadata = {
     "Live arguments on X about things that will be settled soon, drafted as markets. Pick a side.",
 };
 
-export default function DebatesPage() {
+type Props = { searchParams: Promise<{ d?: string | string[] }> };
+
+export default async function DebatesPage({ searchParams }: Props) {
+  const { d } = await searchParams;
+  const focus = typeof d === "string" ? d : null;
   return (
     <>
       <StatusBar />
@@ -21,7 +25,7 @@ export default function DebatesPage() {
             arguing with. Play money only.
           </p>
         </header>
-        <DebatesFeed />
+        <DebatesFeed focus={focus} />
       </main>
     </>
   );

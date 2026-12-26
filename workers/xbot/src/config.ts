@@ -12,6 +12,12 @@ function list(raw: string | undefined): Set<string> {
   );
 }
 
+/** An hour of the day (UTC), 0..23. */
+function hourOf(raw: string | undefined, fallback: number): number {
+  const n = Number(raw);
+  return raw && Number.isInteger(n) && n >= 0 && n <= 23 ? n : fallback;
+}
+
 /** Optional per-call prices (USD) for the daily cost estimate; unset = counts only. */
 function price(name: string): number | null {
   const n = Number(process.env[name]);
@@ -26,6 +32,7 @@ import type { CustodyConfig } from "./custody";
 import type { DebateConfig } from "./debates";
 import type { ChallengeConfig } from "./challenges";
 import type { HouseConfig } from "./house";
+import type { DailyPostConfig } from "./debate-daily";
 import { featureFrom, type Feature } from "./features";
 import { parseMasterKey } from "./wallets";
 
@@ -208,6 +215,8 @@ export interface XbotConfig {
   challenges: ChallengeConfig & { feature: Feature };
   /** House counterparty (HOUSE_COUNTERPARTY_ENABLED = true | allowlist; default off). */
   house: HouseConfig;
+  /** "Debate of the day" posts (DEBATE_DAILY_POST_ENABLED=true; default off). */
+  debateDaily: DailyPostConfig;
 }
 
 export function loadConfig(): XbotConfig {
@@ -241,6 +250,11 @@ export function loadConfig(): XbotConfig {
       dailyUsdc: num("HOUSE_DAILY_USDC", 100),
       leadSecs: num("HOUSE_LEAD_MINUTES", 5) * 60,
       floatUsdc: num("HOUSE_FLOAT_USDC", 100),
+    },
+    debateDaily: {
+      enabled: process.env.DEBATE_DAILY_POST_ENABLED === "true",
+      perDay: Math.min(3, Math.floor(num("DEBATE_DAILY_POSTS", 1))),
+      hourUtc: hourOf(process.env.DEBATE_DAILY_POST_HOUR_UTC, 15),
     },
     claude: claudeConfig(process.env),
     art: artConfig(process.env),

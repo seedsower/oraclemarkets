@@ -36,6 +36,15 @@ export function callItIntent(d: Pick<PublicDebate, "postId" | "deadline">, bot: 
   return `https://x.com/intent/post?${q.toString()}`;
 }
 
+/**
+ * The feed with the linked card first (/debates?d=<id>, e.g. from the bot's
+ * "Debate of the day" post). Unknown ids leave the order unchanged.
+ */
+export function focusFirst<T extends { id: string }>(items: T[], id: string | null): T[] {
+  const i = id ? items.findIndex((d) => d.id === id) : -1;
+  return i <= 0 ? items : [items[i]!, ...items.slice(0, i), ...items.slice(i + 1)];
+}
+
 /** Card shape served by /api/debates (see lib/server/debates.ts). */
 export interface PublicDebate {
   id: string;

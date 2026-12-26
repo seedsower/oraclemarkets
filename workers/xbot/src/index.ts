@@ -7,7 +7,7 @@
  * to posts that mention it. XBOT_DRY_RUN defaults to true.
  */
 import { handleMention, type BotCtx } from "./bot";
-import { loadConfig } from "./config";
+import { loadConfig, type XbotConfig } from "./config";
 import { log, errMsg } from "./log";
 import { Store } from "./store";
 import {
@@ -34,6 +34,7 @@ import { debateOpenPass } from "./debate-open";
 import { challengePass } from "./challenges";
 import { housePass } from "./house";
 import { announcePass } from "./announce";
+import { dailyPostPass } from "./debate-daily";
 import { Wallets } from "./wallets";
 import { duskBotConfig, forceClosePass, makeDuskBot } from "./dusk-bot";
 
@@ -75,6 +76,33 @@ async function tick(ctx: BotCtx): Promise<void> {
   }
   if (newestId && !ctx.cfg.fixture) await ctx.store.setCursor(maxId(since, newestId)!);
   if (mentions.length) log.info("tick", { mentions: mentions.length });
+}
+
+/** The debate finder's passes: opens from /debates, the sweep, the daily post. */
+async function debatePasses(ctx: BotCtx): Promise<void> {
+  // "Open this market" requests from /debates (bot wallet opens, caller stakes).
+  if (ctx.cfg.debates) {
+    await debateOpenPass(ctx, ctx.cfg.debates.commitMinutes).catch((e) =>
+      log.warn("debate open pass failed", { error: errMsg(e) }),
+    );
+  }
+  // Debate finder: read-only search on X → judged, drafted cards for /admin and /debates.
+  if (ctx.claude && ctx.cfg.debates && ctx.source instanceof XApi) {
+    await debatesPass({
+      store: ctx.store,
+      claude: ctx.claude,
+      x: ctx.source,
+      cfg: ctx.cfg.debates,
+      botUserId: ctx.botUserId,
+    }).catch((e) => log.warn("debates pass failed", { error: errMsg(e) }));
+  }
+  // "Debate of the day": a standalone post linking to /debates (names no one).
+  if (ctx.cfg.debateDaily.enabled && !ctx.cfg.dryRun && ctx.source instanceof XApi) {
+    const daily = { redis: ctx.store.redis, x: ctx.source, siteUrl: ctx.cfg.siteUrl };
+    await dailyPostPass({ ...daily, cfg: ctx.cfg.debateDaily }).catch((e) =>
+      log.warn("debate of the day failed", { error: errMsg(e) }),
+    );
+  }
 }
 
 /**
@@ -120,22 +148,7 @@ async function cycle(ctx: BotCtx): Promise<void> {
       log.warn("challenge pass failed", { error: errMsg(e) }),
     );
   }
-  // "Open this market" requests from /debates (bot wallet opens, caller stakes).
-  if (ctx.cfg.debates) {
-    await debateOpenPass(ctx, ctx.cfg.debates.commitMinutes).catch((e) =>
-      log.warn("debate open pass failed", { error: errMsg(e) }),
-    );
-  }
-  // Debate finder: read-only search on X → judged, drafted cards for /admin and /debates.
-  if (ctx.claude && ctx.cfg.debates && ctx.source instanceof XApi) {
-    await debatesPass({
-      store: ctx.store,
-      claude: ctx.claude,
-      x: ctx.source,
-      cfg: ctx.cfg.debates,
-      botUserId: ctx.botUserId,
-    }).catch((e) => log.warn("debates pass failed", { error: errMsg(e) }));
-  }
+  await debatePasses(ctx);
   // Curator announcements (queued by the curator only with CURATOR_ANNOUNCE_ON_X=true).
   if (!ctx.cfg.dryRun && ctx.source instanceof XApi) {
     await announcePass(ctx.store, ctx.source, ctx.cfg.siteUrl).catch((e) =>
@@ -212,6 +225,40 @@ async function makeSource(
   return { source: new XApi(authorize, botUserId, store), botUserId };
 }
 
+/** Startup lines for the features that are on. */
+function logFeatures(cfg: XbotConfig): void {
+  if (cfg.bets) {
+    log.info("bets enabled", {
+      botWallet: cfg.bets.wallet.publicKey.toBase58(),
+      resolver: cfg.bets.resolver.toBase58(),
+      stakeHours: cfg.bets.stakeWindowSecs / 3600,
+    });
+  }
+  if (cfg.house.feature.mode !== "off") {
+    log.info("house counterparty enabled", {
+      mode: cfg.house.feature.mode,
+      maxStakeUsdc: cfg.house.maxStakeUsdc,
+      dailyUsdc: cfg.house.dailyUsdc,
+      leadMinutes: cfg.house.leadSecs / 60,
+    });
+  }
+  if (cfg.debateDaily.enabled) {
+    log.info("debate of the day enabled", {
+      perDay: cfg.debateDaily.perDay,
+      hourUtc: cfg.debateDaily.hourUtc,
+      dryRun: cfg.dryRun,
+    });
+  }
+  if (cfg.claude) {
+    log.info("claude assist enabled", {
+      model: cfg.claude.model,
+      refineModel: cfg.claude.refineModel,
+      perDay: cfg.claude.perDay,
+      art: cfg.art ? `${cfg.art.model}, ${cfg.art.perDay}/day` : "off",
+    });
+  }
+}
+
 async function main(): Promise<void> {
   const cfg = loadConfig();
   const store = Store.connect(cfg.redisUrl);
@@ -231,30 +278,8 @@ async function main(): Promise<void> {
     );
   }
   const betClient = cfg.bets ? makeBetClient(cfg.bets) : null;
-  if (cfg.bets) {
-    log.info("bets enabled", {
-      botWallet: cfg.bets.wallet.publicKey.toBase58(),
-      resolver: cfg.bets.resolver.toBase58(),
-      stakeHours: cfg.bets.stakeWindowSecs / 3600,
-    });
-  }
-  if (cfg.house.feature.mode !== "off") {
-    log.info("house counterparty enabled", {
-      mode: cfg.house.feature.mode,
-      maxStakeUsdc: cfg.house.maxStakeUsdc,
-      dailyUsdc: cfg.house.dailyUsdc,
-      leadMinutes: cfg.house.leadSecs / 60,
-    });
-  }
+  logFeatures(cfg);
   const claude = cfg.claude ? new Claude(cfg.claude, store) : null;
-  if (cfg.claude) {
-    log.info("claude assist enabled", {
-      model: cfg.claude.model,
-      refineModel: cfg.claude.refineModel,
-      perDay: cfg.claude.perDay,
-      art: cfg.art ? `${cfg.art.model}, ${cfg.art.perDay}/day` : "off",
-    });
-  }
   const money = makeMoney(cfg, store, betClient);
   if (money && process.env.XBOT_MIGRATE_LEGACY !== "false") {
     await migrateLegacyBalances(money).catch((e) =>

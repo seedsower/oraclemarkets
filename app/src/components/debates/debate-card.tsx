@@ -115,10 +115,13 @@ export function DebateCard({
   d,
   signedIn,
   embed = true,
+  highlight = false,
 }: {
   d: PublicDebate;
   signedIn: boolean;
   embed?: boolean;
+  /** The card a link pointed to (/debates?d=<id>). */
+  highlight?: boolean;
 }) {
   const [vaultId, setVaultId] = useState<number | null>(d.vaultId);
   const [opening, setOpening] = useState(false);
@@ -126,7 +129,11 @@ export function DebateCard({
   const onGone = useCallback(() => setGone(true), []);
   if (gone) return null;
   return (
-    <article className="border border-line rounded-lg p-[14px] flex flex-col gap-[12px]">
+    <article
+      className={`border rounded-lg p-[14px] flex flex-col gap-[12px] ${
+        highlight ? "border-accent" : "border-line"
+      }`}
+    >
       {embed && <XEmbed postId={d.postId} onGone={onGone} />}
       <Terms d={d} />
       {vaultId !== null ? (

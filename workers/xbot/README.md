@@ -361,3 +361,23 @@ usernames, nothing about authors' views; everything expires after 7 days.
 read), `DEBATE_CLASSIFY_DAILY_MAX` (50), `DEBATE_DRAFT_DAILY_MAX` (20). Daily
 reads, tokens and cost show in `/admin`. `DEBATE_FINDER_ENABLED=false` turns it
 off; `DEBATE_CLASSIFY_MODEL` / `DEBATE_DRAFT_MODEL` override the models.
+
+### Debate of the day (`DEBATE_DAILY_POST_ENABLED`)
+
+The finder's only write to X (`debate-daily.ts`): up to `DEBATE_DAILY_POSTS`
+(1, max 3) standalone posts a day from the bot's own account, the first at
+`DEBATE_DAILY_POST_HOUR_UTC` (15) and the next ones 4 h apart:
+
+> Debate of the day: <drafted question>
+>
+> Pick a side (play money): https://oraclemarkets.app/debates?d=<id>&src=daily
+
+The bot picks the first card of the app's public `/api/debates` feed that it
+hasn't posted before and that settles after today, so it can only post a card
+the feed shows (approved or auto-published, not hidden, author not opted out).
+The post names no one and never links to the X post (a post URL renders as a
+quote and notifies its author); a question containing `@`, `x.com`,
+`twitter.com`, `t.co/` or a sensitive term is skipped. `?d=` puts that card
+first on `/debates` and highlights it. Never in dry run; a failed post retries
+at most 3 times a day. Redis: `debates:daily:<day>` (count), `debates:daily:posted`
+(debate id → post id). Each post has a link: $0.20 at X's URL-post price.
