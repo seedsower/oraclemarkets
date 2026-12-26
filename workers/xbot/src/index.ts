@@ -32,6 +32,7 @@ import { indexTrades } from "./trades-index";
 import { debatesPass, redraftClipped } from "./debates";
 import { debateOpenPass } from "./debate-open";
 import { challengePass } from "./challenges";
+import { housePass } from "./house";
 import { announcePass } from "./announce";
 import { Wallets } from "./wallets";
 import { duskBotConfig, forceClosePass, makeDuskBot } from "./dusk-bot";
@@ -87,6 +88,10 @@ async function cycle(ctx: BotCtx): Promise<void> {
   await tick(ctx).catch((e: unknown) => {
     tickError = e;
   });
+  // House counterparty: take the empty side of one-sided bets about to close.
+  await housePass(ctx, ctx.cfg.house, ctx.source).catch((e) =>
+    log.warn("house pass failed", { error: errMsg(e) }),
+  );
   // Launch / settle the bot's bets (cache-driven; no-op in dry run).
   await advanceBets(ctx).catch((e) => log.warn("advanceBets failed", { error: errMsg(e) }));
   await logUsage(ctx.store, ctx.cfg);
@@ -231,6 +236,14 @@ async function main(): Promise<void> {
       botWallet: cfg.bets.wallet.publicKey.toBase58(),
       resolver: cfg.bets.resolver.toBase58(),
       stakeHours: cfg.bets.stakeWindowSecs / 3600,
+    });
+  }
+  if (cfg.house.feature.mode !== "off") {
+    log.info("house counterparty enabled", {
+      mode: cfg.house.feature.mode,
+      maxStakeUsdc: cfg.house.maxStakeUsdc,
+      dailyUsdc: cfg.house.dailyUsdc,
+      leadMinutes: cfg.house.leadSecs / 60,
     });
   }
   const claude = cfg.claude ? new Claude(cfg.claude, store) : null;

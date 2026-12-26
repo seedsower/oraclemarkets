@@ -43,6 +43,11 @@ export class FakeRedis {
     this.data.set(k, String(n));
     return n;
   }
+  async incrbyfloat(k: string, by: number | string) {
+    const n = Number((await this.get(k)) ?? 0) + Number(by);
+    this.data.set(k, String(n));
+    return String(n);
+  }
   async expire() {
     return 1;
   }
@@ -111,6 +116,7 @@ export class FakeRedis {
       "set",
       "del",
       "incr",
+      "incrbyfloat",
       "expire",
       "hset",
       "hincrby",

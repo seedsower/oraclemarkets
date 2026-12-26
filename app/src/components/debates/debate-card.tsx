@@ -3,7 +3,8 @@
 import { useCallback, useState } from "react";
 import Link from "next/link";
 import { categoryLabel } from "@/lib/categories";
-import type { PublicDebate } from "@/lib/debates";
+import { BRAND } from "@/lib/brand";
+import { callItIntent, intentDate, type PublicDebate } from "@/lib/debates";
 import { OpenPanel, shareIntent } from "./open-panel";
 import { XEmbed } from "./x-embed";
 
@@ -58,9 +59,57 @@ function JoinLinks({ d, vaultId }: { d: PublicDebate; vaultId: number }) {
   );
 }
 
+const PRIMARY =
+  "px-[12px] py-[6px] rounded-md bg-accent text-bg font-mono text-[12px] font-medium hover:brightness-110";
+
+/** Reply under the post with "@oraclexbot bet? by <deadline>" (sent by the user, from X's composer). */
+function CallIt({ d }: { d: PublicDebate }) {
+  return (
+    <div className="flex flex-col gap-[4px]">
+      <a
+        href={callItIntent(d, BRAND.xHandle)}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="self-start px-[12px] py-[6px] rounded-md border border-line font-mono text-[12px] text-text-hi hover:border-accent"
+      >
+        Call it on X ↗
+      </a>
+      <p className="text-[11px] text-muted leading-[1.4]">
+        Replies to this post with “{BRAND.xAt} bet? by {intentDate(d.deadline)}”. The bot opens the
+        bet in the thread, so everyone reading can pick a side.
+      </p>
+    </div>
+  );
+}
+
+function OpenActions({
+  d,
+  signedIn,
+  onOpen,
+}: {
+  d: PublicDebate;
+  signedIn: boolean;
+  onOpen: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-start gap-[10px]">
+      {signedIn ? (
+        <button onClick={onOpen} className={`${PRIMARY} cursor-pointer`}>
+          Open this market
+        </button>
+      ) : (
+        <a href="/api/auth/x/login?next=/debates" className={PRIMARY}>
+          Sign in with X to open this market
+        </a>
+      )}
+      <CallIt d={d} />
+    </div>
+  );
+}
+
 /**
- * One debate: the post (X's embed), the drafted market, and "Open this
- * market" (signed in with X) or "Join YES / NO" once someone opened it.
+ * One debate: the post (X's embed), the drafted market, "Open this market"
+ * (signed in with X) or "Call it on X", and "Join YES / NO" once opened.
  */
 export function DebateCard({
   d,
@@ -84,20 +133,8 @@ export function DebateCard({
         <JoinLinks d={d} vaultId={vaultId} />
       ) : opening ? (
         <OpenPanel d={d} onOpened={setVaultId} onCancel={() => setOpening(false)} />
-      ) : signedIn ? (
-        <button
-          onClick={() => setOpening(true)}
-          className="self-start px-[12px] py-[6px] rounded-md bg-accent text-bg font-mono text-[12px] font-medium hover:brightness-110 cursor-pointer"
-        >
-          Open this market
-        </button>
       ) : (
-        <a
-          href="/api/auth/x/login?next=/debates"
-          className="self-start px-[12px] py-[6px] rounded-md bg-accent text-bg font-mono text-[12px] font-medium hover:brightness-110"
-        >
-          Sign in with X to open this market
-        </a>
+        <OpenActions d={d} signedIn={signedIn} onOpen={() => setOpening(true)} />
       )}
     </article>
   );

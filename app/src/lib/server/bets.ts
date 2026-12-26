@@ -52,6 +52,7 @@ export async function getChallenge(vaultId: number): Promise<ChallengeInfo | nul
       private: c.private,
       commitEndTs: c.commitEndTs,
       acceptedBy: c.acceptedBy ? { handle: c.acceptedBy.handle } : null,
+      house: c.house ? { side: c.house.side, usd: c.house.usd } : null,
       joins: c.joins,
     };
   } catch {

@@ -9,9 +9,15 @@ const usd = (n: number) => `$${n.toFixed(2).replace(/\.00$/, "")}`;
  */
 export function ChallengeCard({ c, staking }: { c: ChallengeInfo; staking: boolean }) {
   const other = c.callerSide === "yes" ? "no" : "yes";
-  const yes = c.callerSide === "yes" ? c.callerStake : c.counterStake;
-  const yesPct = Math.round((yes / (c.callerStake + c.counterStake)) * 100);
   const them = c.acceptedBy?.handle ?? c.authorHandle;
+  const counter = c.house && !c.acceptedBy ? c.house.usd : c.counterStake;
+  const yes = c.callerSide === "yes" ? c.callerStake : counter;
+  const yesPct = Math.round((yes / (c.callerStake + counter)) * 100);
+  const label = c.acceptedBy
+    ? `@${c.acceptedBy.handle}`
+    : c.house
+      ? "The house (nobody else took it)"
+      : `${them ? `@${them}` : "Anyone"} (not accepted yet)`;
   return (
     <section className="border border-line rounded-lg p-[14px] flex flex-col gap-[10px]">
       <div className="flex items-baseline justify-between gap-[8px]">
@@ -32,18 +38,15 @@ export function ChallengeCard({ c, staking }: { c: ChallengeInfo; staking: boole
           </span>
         </div>
         <div className="flex flex-col gap-[2px] text-right">
-          <span className="font-mono text-[11px] text-muted">
-            {them ? `@${them}` : "Anyone"}
-            {!c.acceptedBy && " (not accepted yet)"}
-          </span>
+          <span className="font-mono text-[11px] text-muted">{label}</span>
           <span className={other === "yes" ? "text-yes" : "text-no"}>
-            {other.toUpperCase()} · {usd(c.counterStake)}
+            {other.toUpperCase()} · {usd(counter)}
           </span>
         </div>
       </div>
       <p className="font-mono text-[11px] text-muted">
-        Odds if accepted: YES {yesPct}% / NO {100 - yesPct}%{c.joins > 0 && ` · ${c.joins} joined`}{" "}
-        · A winner never gets back less than their stake.
+        {c.house && !c.acceptedBy ? "Odds" : "Odds if accepted"}: YES {yesPct}% / NO {100 - yesPct}%
+        {c.joins > 0 && ` · ${c.joins} joined`} · A winner never gets back less than their stake.
       </p>
       {staking && !c.private && (
         <div className="flex flex-wrap items-center gap-[8px]">

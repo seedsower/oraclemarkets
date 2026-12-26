@@ -25,6 +25,7 @@ import type { ArtConfig } from "./art";
 import type { CustodyConfig } from "./custody";
 import type { DebateConfig } from "./debates";
 import type { ChallengeConfig } from "./challenges";
+import type { HouseConfig } from "./house";
 import { featureFrom, type Feature } from "./features";
 import { parseMasterKey } from "./wallets";
 
@@ -205,6 +206,8 @@ export interface XbotConfig {
   debates: DebateConfig | null;
   /** Challenge mode (CHALLENGES_ENABLED = true | allowlist; default off). */
   challenges: ChallengeConfig & { feature: Feature };
+  /** House counterparty (HOUSE_COUNTERPARTY_ENABLED = true | allowlist; default off). */
+  house: HouseConfig;
 }
 
 export function loadConfig(): XbotConfig {
@@ -231,6 +234,13 @@ export function loadConfig(): XbotConfig {
       feature: featureFrom(process.env, "CHALLENGES_ENABLED"),
       acceptMinutes: num("CHALLENGE_ACCEPT_MINUTES", 30),
       lpBps: Math.floor(num("CHALLENGE_LP_BPS", 2000)),
+    },
+    house: {
+      feature: featureFrom(process.env, "HOUSE_COUNTERPARTY_ENABLED"),
+      maxStakeUsdc: num("HOUSE_MAX_STAKE_USDC", 10),
+      dailyUsdc: num("HOUSE_DAILY_USDC", 100),
+      leadSecs: num("HOUSE_LEAD_MINUTES", 5) * 60,
+      floatUsdc: num("HOUSE_FLOAT_USDC", 100),
     },
     claude: claudeConfig(process.env),
     art: artConfig(process.env),

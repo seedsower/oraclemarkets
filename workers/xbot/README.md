@@ -294,6 +294,26 @@ The bot wallet launches the vault when staking closes. If nobody took the other
 side it can't launch: X wallets are refunded automatically and the bot replies
 once, "Nobody took the other side. Everyone's refunded." At settlement it posts
 one reply with the winner. The `/bet/<id>` page shows the challenge card.
+Devnet e2e: `scripts/e2e-challenge-refund.ts` (house off).
+
+## House counterparty (`HOUSE_COUNTERPARTY_ENABLED`)
+
+A first bet nobody takes ends in a refund, and that caller rarely comes back.
+With the house on, `housePass` (`house.ts`) checks the bot's bets every poll:
+when one has only one side staked and staking closes within
+`HOUSE_LEAD_MINUTES` (5; or at half the staking window if that's later), the
+house stakes the empty side from its own custodial wallet (user id `house`,
+handle `(house)`, off the leaderboard), so the bet launches and settles like any
+other. Challenges get the counter-stake the caller asked for; other bets get
+the staked side's total, so the odds start near 50/50. Both are capped at
+`HOUSE_MAX_STAKE_USDC` ($10) and `HOUSE_DAILY_USDC` ($100 a day). It skips
+private challenges, accepted ones, and stakes that couldn't launch anyway (odds
+outside 1%–99%, `min_total` out of reach). A challenge gets one reply: "No taker
+yet, so the house took YES with $10 against $10…". The payout pass collects the
+house's winnings or refunds; its wallet is topped up from the bot's float to
+`HOUSE_FLOAT_USDC` ($100) when low. Play money only: it needs custodial wallets,
+which refuse to start on mainnet. `allowlist` = bets opened by
+`FEATURE_ALLOWLIST_X_IDS` only. Devnet e2e: `scripts/e2e-house.ts`.
 
 ## Debate finder (Debates on X)
 

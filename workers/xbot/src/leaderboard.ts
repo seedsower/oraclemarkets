@@ -3,6 +3,7 @@ import { betPayout, type BetPositionAccount } from "@pm-amm/sdk";
 import { log } from "./log";
 import type { MoneyCtx } from "./money";
 import { recentTrades, type TradeRecord } from "./trades-index";
+import { HOUSE_HANDLE } from "./house";
 
 /**
  * Leaderboard: everyone who traded in the last 48 hours (site or X), rebuilt
@@ -135,6 +136,7 @@ export async function leaderboardPass(ctx: MoneyCtx): Promise<void> {
   const rows: LeaderRow[] = [];
   for (const [wallet, a] of aggregate(records)) {
     if (a.trades === 0) continue; // only claimed / refunded in the window: not ranked
+    if (handles.get(wallet) === HOUSE_HANDLE) continue; // the house isn't a trader
     let shares = 0;
     for (const [mint, d] of a.tokens) shares += d * (prices.get(mint) ?? 0);
     const stakes = await stakesWorth(ctx, wallet, a, lists.betVaults).catch(() => 0);

@@ -26,6 +26,8 @@ export interface Challenge {
   /** X user ids allowed to accept / join (private only). */
   allowIds: string[];
   acceptedBy: { id: string; handle: string } | null;
+  /** The house's stake when nobody took the other side in time (house.ts). */
+  house?: { side: Side; usd: number } | null;
   joins: number;
   /** The bot's challenge reply: the thread the refund / settlement reply goes under. */
   replyId: string | null;

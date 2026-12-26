@@ -42,6 +42,8 @@ export interface ChallengeInfo {
   private: boolean;
   commitEndTs: number;
   acceptedBy: { handle: string } | null;
+  /** The house took the other side when nobody else did (xbot house.ts). */
+  house: { side: "yes" | "no"; usd: number } | null;
   joins: number;
 }
 
